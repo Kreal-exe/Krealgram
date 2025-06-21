@@ -212,7 +212,7 @@ exports.getAllPosts = async (req, res) => {
         } else if (post.image && post.image.startsWith('http')) {
           imageUrl = post.image; // Уже полный URL (Cloudinary, YouTube thumbnail)
         } else if (post.image) {
-          imageUrl = `${req.protocol}://${req.get('host')}/uploads/${post.image}`;
+          const { getMediaUrl } = require('../utils/urlUtils'); imageUrl = getMediaUrl(post.image, 'image');
         } else {
           imageUrl = null; // Нет изображения
         }
@@ -280,7 +280,7 @@ exports.getPostById = async (req, res) => {
     } else if (post.image && post.image.startsWith('http')) {
       imageUrl = post.image; // Уже полный URL (Cloudinary, YouTube thumbnail)
     } else if (post.image) {
-      imageUrl = `${req.protocol}://${req.get('host')}/uploads/${post.image}`;
+      const { getMediaUrl } = require('../utils/urlUtils'); imageUrl = getMediaUrl(post.image, 'image');
     } else {
       imageUrl = null; // Нет изображения
     }
@@ -341,7 +341,7 @@ exports.updatePost = async (req, res) => {
     
     const responsePost = {
         ...populatedPost,
-        imageUrl: `${req.protocol}://${req.get('host')}/uploads/${populatedPost.image}`
+        imageUrl: (() => { const { getMediaUrl } = require('../utils/urlUtils'); return getMediaUrl(populatedPost.image, 'image'); })()
     };
 
     res.status(200).json({
@@ -432,7 +432,7 @@ exports.deletePost = async (req, res) => {
 exports.getUserPosts = async (req, res) => {
   try {
     const { userId } = req.params;
-    const page = parseInt(req.query.page) || 1;
+    const { getMediaUrl, getVideoThumbnailUrl, getMobileThumbnailUrl, getReliableThumbnailUrl } = require('../utils/urlUtils');    const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 10;
     const skip = (page - 1) * limit;
 
@@ -462,14 +462,20 @@ exports.getUserPosts = async (req, res) => {
     const postsWithImageUrls = posts.map(post => {
       let imageUrl;
       
-      // Для видео с внешними URL (TikTok, VK, Instagram) или placeholder
-      if (post.image === '/video-placeholder.svg' || post.image.startsWith('/')) {
-        imageUrl = post.image; // Оставляем как есть для статических файлов
-      } else if (post.image.startsWith('http')) {
-        imageUrl = post.image; // Уже полный URL (Cloudinary, YouTube thumbnail)
-      } else {
-        imageUrl = `${req.protocol}://${req.get('host')}/uploads/${post.image}`;
-      }
+          // Для внешних видео с youtubeData (TikTok, YouTube и т.д.) без image
+    if (!post.image && post.youtubeData) {
+      imageUrl = null; // Не устанавливаем imageUrl, фронтенд будет использовать youtubeData
+    }
+    // Для видео с внешними URL (TikTok, VK, Instagram) или placeholder
+    else if (post.image === '/video-placeholder.svg' || (post.image && post.image.startsWith('/'))) {
+      imageUrl = post.image; // Оставляем как есть для статических файлов
+    } else if (post.image && post.image.startsWith('http')) {
+      imageUrl = post.image; // Уже полный URL (Cloudinary, YouTube thumbnail)
+    } else if (post.image) {
+      const { getMediaUrl } = require('../utils/urlUtils'); imageUrl = getMediaUrl(post.image, 'image');
+    } else {
+      imageUrl = null; // Нет изображения
+    }
       
       return {
         ...post,
@@ -602,7 +608,7 @@ exports.getVideoUsers = async (req, res) => {
 exports.getUserVideos = async (req, res) => {
   try {
     const { userId } = req.params;
-
+    const { getMediaUrl, getVideoThumbnailUrl, getMobileThumbnailUrl, getReliableThumbnailUrl } = require('../utils/urlUtils');
     const userVideos = await Post.find({
       author: userId,
       $or: [
@@ -622,14 +628,36 @@ exports.getUserVideos = async (req, res) => {
       .populate('likes', '_id') // Загружаем лайки тоже
       .sort({ createdAt: -1 });
 
-    // Добавляем информацию о лайках и комментариях
-    const videosWithInfo = userVideos.map(video => ({
-      ...video.toObject(),
-      likesCount: video.likes ? video.likes.length : 0,
-      commentsCount: video.comments ? video.comments.length : 0
-    }));
-
-
+    // Добавляем информацию о лайках, комментариях и правильные URL для видео
+    const videosWithInfo = userVideos.map(video => {
+      const videoObj = video.toObject();
+      
+      // Добавляем правильные URL для видео файлов
+      if (videoObj.image && !videoObj.image.startsWith('http')) {
+        videoObj.imageUrl = getReliableThumbnailUrl(videoObj.image);
+        videoObj.thumbnailUrl = getVideoThumbnailUrl(videoObj.image);
+        videoObj.videoUrl = getMediaUrl(videoObj.image, 'video');
+        videoObj.mobileThumbnailUrl = getMobileThumbnailUrl(videoObj.image);
+      }
+      
+      console.log('📹 Video data:', {
+        id: videoObj._id,
+        mediaType: videoObj.mediaType,
+        image: videoObj.image,
+        imageUrl: videoObj.imageUrl,
+        videoUrl: videoObj.videoUrl,
+        thumbnailUrl: videoObj.thumbnailUrl,
+        youtubeData: videoObj.youtubeData,
+        mobileThumbnailUrl: videoObj.mobileThumbnailUrl,
+        cloudinaryEnabled: process.env.USE_CLOUDINARY
+      });
+      
+      return {
+        ...videoObj,
+        likesCount: video.likes ? video.likes.length : 0,
+        commentsCount: video.comments ? video.comments.length : 0
+      };
+    });
 
     res.json({ success: true, posts: videosWithInfo });
   } catch (error) {
@@ -674,7 +702,8 @@ exports.testVideoUsers = async (req, res) => {
       error: error.message
     });
   }
-}; 
+};
+
 // @desc    Скачать и загрузить внешнее видео (TikTok, Instagram)
 // @route   POST /api/posts/external-video/download
 // @access  Private
@@ -685,12 +714,12 @@ exports.downloadExternalVideo = async (req, res) => {
     if (!url || !platform) {
       return res.status(400).json({
         success: false,
-        message: "URL and platform are required"
+        message: 'URL and platform are required'
       });
     }
 
     // Поддерживаемые платформы для загрузки
-    const supportedPlatforms = ["tiktok", "instagram"];
+    const supportedPlatforms = ['tiktok', 'instagram'];
     if (!supportedPlatforms.includes(platform.toLowerCase())) {
       return res.status(400).json({
         success: false,
@@ -702,7 +731,7 @@ exports.downloadExternalVideo = async (req, res) => {
     // Пока возвращаем mock данные для тестирования
     const mockResponse = {
       success: true,
-      message: "Video download initiated",
+      message: 'Video download initiated',
       videoUrl: `https://res.cloudinary.com/demo/video/upload/sample.mp4`, // Mock URL
       thumbnailUrl: `https://res.cloudinary.com/demo/image/upload/sample.jpg`, // Mock thumbnail
       publicId: `external_video_${Date.now()}`,
@@ -712,10 +741,10 @@ exports.downloadExternalVideo = async (req, res) => {
 
     res.json(mockResponse);
   } catch (error) {
-    console.error("Error downloading external video:", error);
+    console.error('Error downloading external video:', error);
     res.status(500).json({
       success: false,
-      message: "Failed to download external video",
+      message: 'Failed to download external video',
       error: error.message
     });
   }
