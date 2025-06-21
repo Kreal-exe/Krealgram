@@ -99,23 +99,47 @@ export const getProfileGifThumbnail = (post, options = {}) => {
   // Для Cloudinary видео создаем GIF превью
   const videoUrl = post.videoUrl || post.video || post.image || post.imageUrl;
   if (videoUrl && videoUrl.includes('cloudinary.com')) {
-    // Зацикленный GIF с правильными параметрами (GIF по умолчанию зацикливается)
-    const isMobile = window.innerWidth <= 768;
+    // Проверяем тип файла
+    const isWebm = videoUrl.includes('.webm');
     
-    if (isMobile) {
-      // Мобильные: зацикленный GIF 8 секунд, 25 FPS
-      const gifUrl = videoUrl.replace(
-        '/video/upload/',
-        `/video/upload/w_300,c_scale,f_gif,eo_8,fps_25,q_70/`
-      );
-      return gifUrl;
+    // Для webm файлов используем fl_animated для правильной обработки
+    if (isWebm) {
+      const isMobile = window.innerWidth <= 768;
+      
+      if (isMobile) {
+        // Мобильные: простой GIF для webm
+        const gifUrl = videoUrl.replace(
+          '/video/upload/',
+          `/video/upload/w_300,h_300,c_fill,f_gif,fl_animated,q_70/`
+        );
+        return gifUrl;
+      } else {
+        // Десктоп: простой GIF для webm
+        const gifUrl = videoUrl.replace(
+          '/video/upload/',
+          `/video/upload/w_400,h_400,c_fill,f_gif,fl_animated,q_80/`
+        );
+        return gifUrl;
+      }
     } else {
-      // Десктоп: зацикленный GIF 10 секунд, 30 FPS
-      const gifUrl = videoUrl.replace(
-        '/video/upload/',
-        `/video/upload/w_400,c_scale,f_gif,eo_10,fps_30,q_80/`
-      );
-      return gifUrl;
+      // Для других видео форматов (mp4, mov и т.д.)
+      const isMobile = window.innerWidth <= 768;
+      
+      if (isMobile) {
+        // Мобильные: простой GIF без проблемных параметров
+        const gifUrl = videoUrl.replace(
+          '/video/upload/',
+          `/video/upload/w_300,h_300,c_fill,f_gif,q_70/`
+        );
+        return gifUrl;
+      } else {
+        // Десктоп: простой GIF без проблемных параметров
+        const gifUrl = videoUrl.replace(
+          '/video/upload/',
+          `/video/upload/w_400,h_400,c_fill,f_gif,q_80/`
+        );
+        return gifUrl;
+      }
     }
   }
 
@@ -244,23 +268,47 @@ export const getVideoPreviewThumbnail = (post, options = {}) => {
   // Для загруженных видео создаем GIF превью для ленты
   const videoUrl = post.videoUrl || post.video || post.image || post.imageUrl;
   if (videoUrl && videoUrl.includes('cloudinary.com')) {
-    // Зацикленный GIF с правильными параметрами (GIF по умолчанию зацикливается)
-    const isMobile = window.innerWidth <= 768;
+    // Проверяем тип файла
+    const isWebm = videoUrl.includes('.webm');
     
-    if (isMobile) {
-      // Мобильные: зацикленный GIF 8 секунд, 25 FPS
-      const gifUrl = videoUrl.replace(
-        '/video/upload/',
-        `/video/upload/w_300,c_scale,f_gif,eo_8,fps_25,q_70/`
-      );
-      return gifUrl;
+    // Для webm файлов используем fl_animated для правильной обработки
+    if (isWebm) {
+      const isMobile = window.innerWidth <= 900;
+      
+      if (isMobile) {
+        // Мобильные: простой GIF для webm
+        const gifUrl = videoUrl.replace(
+          '/video/upload/',
+          `/video/upload/w_300,c_scale,f_gif,fl_animated,q_70/`
+        );
+        return gifUrl;
+      } else {
+        // Десктоп: простой GIF для webm
+        const gifUrl = videoUrl.replace(
+          '/video/upload/',
+          `/video/upload/w_400,c_scale,f_gif,fl_animated,q_80/`
+        );
+        return gifUrl;
+      }
     } else {
-      // Десктоп: зацикленный GIF 10 секунд, 30 FPS
-      const gifUrl = videoUrl.replace(
-        '/video/upload/',
-        `/video/upload/w_400,c_scale,f_gif,eo_10,fps_30,q_80/`
-      );
-      return gifUrl;
+      // Для других видео форматов (mp4, mov и т.д.)
+      const isMobile = window.innerWidth <= 900;
+      
+      if (isMobile) {
+        // Мобильные: простой GIF без проблемных параметров
+        const gifUrl = videoUrl.replace(
+          '/video/upload/',
+          `/video/upload/w_300,c_scale,f_gif,q_70/`
+        );
+        return gifUrl;
+      } else {
+        // Десктоп: простой GIF без проблемных параметров
+        const gifUrl = videoUrl.replace(
+          '/video/upload/',
+          `/video/upload/w_400,c_scale,f_gif,q_80/`
+        );
+        return gifUrl;
+      }
     }
   }
 
