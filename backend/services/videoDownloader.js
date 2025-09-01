@@ -122,7 +122,6 @@ class VideoDownloader {
   }
 
   detectPlatform(url) {
-    if (url.includes('youtube.com/shorts')) return 'youtube-shorts';
     if (url.includes('youtube.com') || url.includes('youtu.be')) return 'youtube';
     if (url.includes('tiktok.com')) return 'tiktok';
     if (url.includes('instagram.com')) return 'instagram';
@@ -132,7 +131,7 @@ class VideoDownloader {
   }
 
   getSupportedPlatforms() {
-    return ['youtube', 'youtube-shorts', 'tiktok', 'instagram'];
+    return ['youtube', 'tiktok', 'instagram'];
   }
 
   async extractTikTokVideoAPI(url) {
@@ -372,92 +371,7 @@ class VideoDownloader {
     }
   }
 
-  async downloadYouTubeShorts(url) {
-    try {
-      // Используем yt-dlp для скачивания YouTube Shorts
-      const videoInfo = await this.getVideoInfo(url);
-      const tempVideoPath = path.join(this.tempDir, `youtube-shorts-${Date.now()}.mp4`);
-      
-      const downloadedPath = await this.downloadVideoFile(url, tempVideoPath);
-      
-      if (!downloadedPath) {
-        throw new Error('Failed to download YouTube Shorts video');
-      }
-      
-      const videoBuffer = await fs.promises.readFile(downloadedPath);
-      
-      if (videoBuffer.length === 0) {
-        throw new Error('Downloaded video file is empty (0 bytes).');
-      }
-      
-      // Полный оригинальный URL без протокола и www
-      const normalizedUrl = url.replace(/^https?:\/\//, '').replace(/^www\./, '');
-      const filename = `${normalizedUrl}.mp4`;
-      
-      const driveResult = await googleDrive.uploadFile(
-        videoBuffer, 
-        filename, 
-        'video/mp4', 
-        process.env.GOOGLE_DRIVE_VIDEOS_FOLDER_ID
-      );
 
-      // Создаем GIF превью
-      let generatedThumbnailUrl = null;
-      let generatedThumbnailFileId = null;
-      try {
-        const gifResult = await generateGifThumbnail(downloadedPath);
-
-        if (gifResult && gifResult.buffer) {
-          const thumbnailFilename = `gif-preview-${normalizedUrl}.gif`;
-          const thumbnailDriveResult = await googleDrive.uploadFile(
-            gifResult.buffer, 
-            thumbnailFilename, 
-            'image/gif', 
-            process.env.GOOGLE_DRIVE_GIFS_FOLDER_ID || process.env.GOOGLE_DRIVE_PREVIEWS_FOLDER_ID
-          );
-          generatedThumbnailUrl = thumbnailDriveResult.secure_url;
-          generatedThumbnailFileId = thumbnailDriveResult.fileId;
-          
-          // Удаляем временный GIF файл
-          await fs.promises.unlink(gifResult.path);
-        }
-      } catch (previewError) {
-        console.error('❌ Ошибка создания GIF Preview:', previewError);
-      }
-
-      // Очищаем временные файлы
-      await fs.promises.unlink(downloadedPath);
-
-      // Очищаем temp после завершения операции
-      forceCleanupAfterOperation();
-
-      console.log('🎬 YouTube Shorts video uploaded:', {
-        filename,
-        fileId: driveResult.fileId,
-        url: url,
-        size: videoBuffer.length
-      });
-
-      return {
-        success: true,
-        platform: 'youtube-shorts',
-        videoInfo: videoInfo,
-        videoUrl: driveResult.secure_url,
-        thumbnailUrl: generatedThumbnailUrl || driveResult.thumbnailUrl,
-        gifPreviewUrl: generatedThumbnailUrl || null,
-        thumbnailFileId: generatedThumbnailFileId || null,
-        fileId: driveResult.fileId,
-        originalUrl: url,
-        description: (videoInfo.description && videoInfo.description.trim()) ? videoInfo.description : (videoInfo.title || '')
-      };
-
-    } catch (error) {
-      console.error('❌ YouTube Shorts download error:', error);
-      // Очищаем temp даже при ошибке
-      forceCleanupAfterOperation();
-      throw error;
-    }
-  }
 
   async downloadVKVideo(url) {
     try {
@@ -500,11 +414,8 @@ class VideoDownloader {
       case 'vk':
         return await this.downloadVKVideo(url);
       
-      case 'youtube-shorts':
-        return await this.downloadYouTubeShorts(url);
-      
       case 'youtube':
-        // YouTube остается как iframe
+        // YouTube (включая Shorts) остается как iframe
         throw new Error('YouTube should use iframe embedding');
       
       default:

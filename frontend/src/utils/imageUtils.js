@@ -30,20 +30,23 @@ export const compressAvatar = async (file) => {
 
     console.log('🔧 Starting avatar compression for:', file.name, 'Size:', file.size, 'Type:', file.type);
 
-    // Проверяем, является ли файл HEIC/HEIF
-    const isHeic = file.type === 'image/heic' || file.type === 'image/heif' || 
-                   file.name.toLowerCase().endsWith('.heic') || file.name.toLowerCase().endsWith('.heif');
+    // Проверяем, является ли файл HDR (HEIC/HEIF)
+    const isHDR = file.type === 'image/heic' || file.type === 'image/heif' || 
+                 file.name.toLowerCase().includes('hdr') ||
+                 file.name.toLowerCase().includes('dolby') ||
+                 file.name.toLowerCase().endsWith('.heic') || 
+                 file.name.toLowerCase().endsWith('.heif');
     
     let processedFile = file;
     
-    if (isHeic) {
-      console.log('🔧 HEIC/HEIF file detected, converting to JPEG');
+    if (isHDR) {
+      console.log('🎨 HDR/HEIF file detected, preserving high quality for avatar');
       try {
-        // Конвертируем HEIC в JPEG
+        // Для HDR изображений используем более высокое качество конвертации
         const convertedBlob = await heic2any({
           blob: file,
           toType: 'image/jpeg',
-          quality: 0.8
+          quality: 0.95 // Высокое качество для HDR
         });
         
         processedFile = new File([convertedBlob], file.name.replace(/\.(heic|heif)$/i, '.jpg'), {
@@ -51,12 +54,13 @@ export const compressAvatar = async (file) => {
           lastModified: Date.now()
         });
         
-        console.log('🔧 HEIC converted to JPEG for avatar:', {
+        console.log('🎨 HDR/HEIF converted to high-quality JPEG for avatar:', {
           originalSize: file.size,
-          convertedSize: processedFile.size
+          convertedSize: processedFile.size,
+          quality: '95%'
         });
       } catch (conversionError) {
-        console.warn('⚠️ HEIC conversion failed for avatar, using original file:', conversionError);
+        console.warn('⚠️ HDR/HEIF conversion failed for avatar, using original file:', conversionError);
         processedFile = file;
       }
     }

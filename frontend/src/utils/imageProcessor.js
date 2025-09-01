@@ -13,6 +13,16 @@ class ImageProcessor {
       quality = this.QUALITY
     } = options;
 
+    // Проверяем, является ли изображение HDR
+    const isHDR = file.type === 'image/heic' || file.type === 'image/heif' || 
+                 file.name.toLowerCase().includes('hdr') ||
+                 file.name.toLowerCase().includes('dolby') ||
+                 file.name.toLowerCase().endsWith('.heic') ||
+                 file.name.toLowerCase().endsWith('.heif');
+
+    // Для HDR изображений используем более высокое качество
+    const finalQuality = isHDR ? Math.max(quality, 0.9) : quality;
+
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.readAsDataURL(file);
@@ -24,16 +34,32 @@ class ImageProcessor {
           let width = img.width;
           let height = img.height;
 
-          // Пропорциональное масштабирование
-          if (width > height) {
-            if (width > maxWidth) {
-              height *= maxWidth / width;
-              width = maxWidth;
+          // Для HDR изображений стараемся сохранить оригинальное разрешение
+          if (isHDR) {
+            console.log('🎨 HDR изображение обнаружено, сохраняем высокое качество');
+            // Ограничиваем только очень большие размеры
+            const maxHDRDimension = 4096;
+            if (width > maxHDRDimension || height > maxHDRDimension) {
+              if (width > height) {
+                height *= maxHDRDimension / width;
+                width = maxHDRDimension;
+              } else {
+                width *= maxHDRDimension / height;
+                height = maxHDRDimension;
+              }
             }
           } else {
-            if (height > maxHeight) {
-              width *= maxHeight / height;
-              height = maxHeight;
+            // Пропорциональное масштабирование для обычных изображений
+            if (width > height) {
+              if (width > maxWidth) {
+                height *= maxWidth / width;
+                width = maxWidth;
+              }
+            } else {
+              if (height > maxHeight) {
+                width *= maxHeight / height;
+                height = maxHeight;
+              }
             }
           }
 
@@ -41,6 +67,13 @@ class ImageProcessor {
           canvas.height = height;
 
           const ctx = canvas.getContext('2d');
+          
+          // Для HDR изображений используем лучшие настройки рендеринга
+          if (isHDR) {
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+          }
+          
           ctx.drawImage(img, 0, 0, width, height);
 
           // Конвертация в Blob с указанным качеством
@@ -51,7 +84,7 @@ class ImageProcessor {
               lastModified: Date.now()
             });
             resolve(compressedFile);
-          }, file.type, quality);
+          }, file.type, finalQuality);
         };
         img.onerror = reject;
       };

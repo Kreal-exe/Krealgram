@@ -27,18 +27,21 @@ const compressImage = async (file) => {
     return file;
   }
   
-  // Проверяем, является ли файл HEIC/HEIF
-  const isHeic = file.type === 'image/heic' || file.type === 'image/heif' || 
-                 file.name.toLowerCase().endsWith('.heic') || file.name.toLowerCase().endsWith('.heif');
+  // Проверяем, является ли файл HDR (HEIC/HEIF)
+  const isHDR = file.type === 'image/heic' || file.type === 'image/heif' || 
+               file.name.toLowerCase().includes('hdr') ||
+               file.name.toLowerCase().includes('dolby') ||
+               file.name.toLowerCase().endsWith('.heic') || 
+               file.name.toLowerCase().endsWith('.heif');
   
-  if (isHeic) {
-    console.log('🔧 HEIC/HEIF file detected, converting to JPEG');
+  if (isHDR) {
+    console.log('🎨 HDR/HEIC file detected, preserving high quality');
     try {
-      // Конвертируем HEIC в JPEG
+      // Для HDR изображений используем более высокое качество конвертации
       const convertedBlob = await heic2any({
         blob: file,
         toType: 'image/jpeg',
-        quality: 0.8
+        quality: 0.95 // Высокое качество для HDR
       });
       
       const convertedFile = new File([convertedBlob], file.name.replace(/\.(heic|heif)$/i, '.jpg'), {
@@ -46,14 +49,15 @@ const compressImage = async (file) => {
         lastModified: Date.now()
       });
       
-      console.log('🔧 HEIC converted to JPEG:', {
+      console.log('🎨 HDR/HEIC converted to high-quality JPEG:', {
         originalSize: file.size,
-        convertedSize: convertedFile.size
+        convertedSize: convertedFile.size,
+        quality: '95%'
       });
       
       return convertedFile;
     } catch (conversionError) {
-      console.warn('⚠️ HEIC conversion failed, using original file:', conversionError);
+      console.warn('⚠️ HDR/HEIC conversion failed, using original file:', conversionError);
       return file;
     }
   }

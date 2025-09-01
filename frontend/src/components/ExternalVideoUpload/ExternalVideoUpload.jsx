@@ -31,7 +31,6 @@ const ExternalVideoUpload = ({ isOpen, onClose, onVideoDownloaded }) => {
   const detectPlatformFromUrl = (url) => {
     if (url.includes('tiktok.com') || url.includes('vm.tiktok.com')) return 'tiktok';
     if (url.includes('instagram.com')) return 'instagram';
-    if (url.includes('youtube.com/shorts/')) return 'youtube-shorts';
     if (url.includes('youtube.com') || url.includes('youtu.be')) return 'youtube';
     return null;
   };
@@ -63,54 +62,37 @@ const ExternalVideoUpload = ({ isOpen, onClose, onVideoDownloaded }) => {
       return;
     }
 
-    // Для YouTube Shorts скачиваем видео как TikTok/Instagram
-    if (detectedPlatform === 'youtube-shorts') {
-      setIsLoading(true);
-      setError('');
-
-      try {
-        const token = localStorage.getItem('token');
-        const response = await fetch(`${API_URL}/api/posts/external-video/download`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify({ url: url.trim() })
-        });
-
-        const data = await response.json();
-
-        if (data.success) {
-          console.log('✅ YouTube Shorts downloaded successfully:', data);
-          onVideoDownloaded(data);
-          onClose();
-        } else {
-          throw new Error(data.message || 'Failed to download YouTube Shorts');
-        }
-      } catch (error) {
-        console.error('Error downloading YouTube Shorts:', error);
-        
-        // Проверяем специфические ошибки Instagram
-        if (error.message.includes('VIDEO_RESTRICTED_18_PLUS')) {
-          setError('This video is only available for users 18+ or requires Instagram authentication. Please try a different video.');
-        } else if (error.message.includes('VIDEO_REQUIRES_LOGIN')) {
-          setError('This video requires Instagram login. Please try a different video.');
-        } else {
-          setError(error.message || 'Failed to download YouTube Shorts');
-        }
-      } finally {
-        setIsLoading(false);
-      }
-      return;
-    }
-    
-    // Для обычного YouTube используем старую логику (iframe)
+    // Для YouTube (включая Shorts) используем iframe встраивание
     if (detectedPlatform === 'youtube') {
     const extractYouTubeId = (url) => {
-      const regex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
-      const match = url.match(regex);
-      return match ? match[1] : null;
+      // Поддержка различных форматов YouTube URL
+      let videoId = null;
+      
+      // Стандартный YouTube URL: youtube.com/watch?v=VIDEO_ID
+      const standardMatch = url.match(/[?&]v=([^&]+)/);
+      if (standardMatch) {
+        videoId = standardMatch[1];
+      }
+      
+      // Короткий YouTube URL: youtu.be/VIDEO_ID
+      const shortMatch = url.match(/youtu\.be\/([^?&]+)/);
+      if (shortMatch) {
+        videoId = shortMatch[1];
+      }
+      
+      // YouTube Shorts URL: youtube.com/shorts/VIDEO_ID
+      const shortsMatch = url.match(/youtube\.com\/shorts\/([^?&\/]+)/);
+      if (shortsMatch) {
+        videoId = shortsMatch[1];
+      }
+      
+      // Embed URL: youtube.com/embed/VIDEO_ID
+      const embedMatch = url.match(/youtube\.com\/embed\/([^?&\/]+)/);
+      if (embedMatch) {
+        videoId = embedMatch[1];
+      }
+      
+      return videoId;
     };
 
     const videoId = extractYouTubeId(url);

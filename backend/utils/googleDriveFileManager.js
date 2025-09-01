@@ -11,13 +11,17 @@ class GoogleDriveFileManager {
     if (!fileId) return false;
 
     try {
-      await drive.drive.files.delete({
-        fileId: fileId
+      // Вместо окончательного удаления перемещаем в корзину
+      await drive.drive.files.update({
+        fileId: fileId,
+        resource: {
+          trashed: true
+        }
       });
-      console.log(`[GOOGLE_DRIVE] Файл ${fileId} успешно удален`);
+      console.log(`[GOOGLE_DRIVE] Файл ${fileId} перемещен в корзину`);
       return true;
     } catch (error) {
-      console.error(`[GOOGLE_DRIVE] Ошибка удаления файла ${fileId}:`, error.message);
+      console.error(`[GOOGLE_DRIVE] Ошибка перемещения файла ${fileId} в корзину:`, error.message);
       return false;
     }
   }
@@ -39,11 +43,17 @@ class GoogleDriveFileManager {
 
     for (const fileId of fileIds) {
       try {
-        await drive.drive.files.delete({ fileId });
+        // Вместо окончательного удаления перемещаем в корзину
+        await drive.drive.files.update({
+          fileId: fileId,
+          resource: {
+            trashed: true
+          }
+        });
         results.success.push(fileId);
-        console.log(`[GOOGLE_DRIVE_FILE_MANAGER] ✅ Файл ${fileId} успешно удален`);
+        console.log(`[GOOGLE_DRIVE_FILE_MANAGER] ✅ Файл ${fileId} перемещен в корзину`);
       } catch (error) {
-        console.error(`[GOOGLE_DRIVE_FILE_MANAGER] ❌ Ошибка удаления файла ${fileId}:`, {
+        console.error(`[GOOGLE_DRIVE_FILE_MANAGER] ❌ Ошибка перемещения файла ${fileId} в корзину:`, {
           errorMessage: error.message,
           fileId: fileId,
           errorCode: error.code,

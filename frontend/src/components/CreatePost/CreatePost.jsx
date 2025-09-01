@@ -17,18 +17,21 @@ const compressImage = async (file) => {
     return file;
   }
   
-  // Проверяем, является ли файл HEIC/HEIF
-  const isHeic = file.type === 'image/heic' || file.type === 'image/heif' || 
-                 file.name.toLowerCase().endsWith('.heic') || file.name.toLowerCase().endsWith('.heif');
+  // Проверяем, является ли файл HDR (HEIC/HEIF)
+  const isHDR = file.type === 'image/heic' || file.type === 'image/heif' || 
+               file.name.toLowerCase().includes('hdr') ||
+               file.name.toLowerCase().includes('dolby') ||
+               file.name.toLowerCase().endsWith('.heic') || 
+               file.name.toLowerCase().endsWith('.heif');
   
-  if (isHeic) {
-    console.log('🔧 HEIC/HEIF file detected, converting to JPEG');
+  if (isHDR) {
+    console.log('🎨 HDR/HEIC file detected, preserving high quality');
     try {
-      // Конвертируем HEIC в JPEG
+      // Для HDR изображений используем более высокое качество конвертации
       const convertedBlob = await heic2any({
         blob: file,
         toType: 'image/jpeg',
-        quality: 0.8
+        quality: 0.95 // Высокое качество для HDR
       });
       
       const convertedFile = new File([convertedBlob], file.name.replace(/\.(heic|heif)$/i, '.jpg'), {
@@ -36,14 +39,15 @@ const compressImage = async (file) => {
         lastModified: Date.now()
       });
       
-      console.log('🔧 HEIC converted to JPEG:', {
+      console.log('🎨 HDR/HEIC converted to high-quality JPEG:', {
         originalSize: file.size,
-        convertedSize: convertedFile.size
+        convertedSize: convertedFile.size,
+        quality: '95%'
       });
       
       return convertedFile;
     } catch (conversionError) {
-      console.warn('⚠️ HEIC conversion failed, using original file:', conversionError);
+      console.warn('⚠️ HDR/HEIC conversion failed, using original file:', conversionError);
       return file;
     }
   }
@@ -311,8 +315,8 @@ const CreatePost = () => {
       const thumbnailUrl = `https://img.youtube.com/vi/${videoData.videoId}/maxresdefault.jpg`;
       setPreviewUrl(thumbnailUrl);
     } else if (videoData.thumbnailUrl) {
-      // Для TikTok/Instagram/YouTube Shorts используем проксированный GIF
-      if (videoData.platform === 'tiktok' || videoData.platform === 'instagram' || videoData.platform === 'youtube-shorts') {
+      // Для TikTok/Instagram используем проксированный GIF
+      if (videoData.platform === 'tiktok' || videoData.platform === 'instagram') {
         // Извлекаем ID файла из Google Drive URL
         const fileId = videoData.thumbnailUrl.match(/id=([^&]+)/)?.[1];
         if (fileId) {
@@ -449,11 +453,9 @@ const CreatePost = () => {
                 <div className="external-video-preview">
                   <div className="external-video-header">
                     <div className="external-video-title">
-                      {parsedVideoData.platform === 'youtube' ? '📺' : 
-                       parsedVideoData.platform === 'youtube-shorts' ? '📱' : '🎥'}
+                      {parsedVideoData.platform === 'youtube' ? '📺' : '🎥'}
                       {' '}
-                      {parsedVideoData.platform === 'youtube-shorts' ? 'YOUTUBE-SHORTS' : 
-                       parsedVideoData.platform?.toUpperCase()} Video
+                      {parsedVideoData.platform?.toUpperCase()} Video
                     </div>
                     {parsedVideoData.title && (
                       <div className="external-video-description">
