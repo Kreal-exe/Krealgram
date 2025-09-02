@@ -11,7 +11,8 @@ const bodyParser = require('body-parser');
 const connectDB = require('./config/db');
 const { startUserStatusUpdater } = require('./utils/userStatusUpdater');
 const { resetAllUsersToOffline } = require('./utils/resetUserStatuses');
-const tokenAutoRefresher = require('./utils/tokenAutoRefresher');
+// Отключаем авто-рефрешер: оставляем только ручной скрипт refreshtoken-updater.js
+// const tokenAutoRefresher = require('./utils/tokenAutoRefresher');
 require('./utils/tempCleanup'); // Автоматическая очистка temp папок
 
 // Уменьшаем количество логов
@@ -47,21 +48,7 @@ initializeDatabase();
 const googleDrive = require('./config/googleDrive');
 
 // Инициализируем Google Drive
-googleDrive.initialize().then(() => {
-  // Запускаем автообновление токенов через 10 секунд после инициализации
-  setTimeout(() => {
-    if (googleDrive.isInitialized) {
-      tokenAutoRefresher.initialize();
-      
-      // Загружаем токен из файла если есть
-      tokenAutoRefresher.loadTokenFromFile().then(() => {
-        // Инициализируем автообновление токенов Google Drive
-        tokenAutoRefresher.startAutoRefresh(1440); // Раз в день вместо каждые 30 минут
-      });
-    }
-  }, 10000);
-  
-}).catch((error) => {
+googleDrive.initialize().catch((error) => {
   console.error('[SERVER] ❌ Google Drive initialization failed:', error.message);
 });
 
@@ -127,30 +114,7 @@ app.get('/', (req, res) => {
   res.send('Krealgram API is working!');
 });
 
-// API для проверки статуса автообновления токенов
-app.get('/api/token-status', (req, res) => {
-  const status = tokenAutoRefresher.getStatus();
-  res.json({
-    success: true,
-    data: status
-  });
-});
-
-// API для ручного обновления токена
-app.post('/api/refresh-token', async (req, res) => {
-  try {
-    const success = await tokenAutoRefresher.refreshToken();
-    res.json({
-      success,
-      message: success ? 'Токен обновлен' : 'Не удалось обновить токен'
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
-  }
-});
+// Убраны API `/api/token-status` и `/api/refresh-token` — токены обновляются вручную скриптом
 
 // Роут для обработки Google OAuth callback
 app.get('/auth/google/callback', (req, res) => {

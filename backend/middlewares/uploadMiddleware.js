@@ -243,6 +243,15 @@ const uploadToGoogleDrive = async (req, res, next) => {
     const userFriendlyError = new Error(`File upload failed: ${errorMessage}`);
     userFriendlyError.status = 400;
     next(userFriendlyError);
+  } finally {
+    try {
+      if (req.file && req.file.path && fs.existsSync(req.file.path)) {
+        await fsPromises.unlink(req.file.path);
+        console.log(`[UPLOAD_MIDDLEWARE] Temp file removed: ${req.file.path}`);
+      }
+    } catch (cleanupErr) {
+      console.warn('[UPLOAD_MIDDLEWARE] Temp cleanup failed:', cleanupErr?.message);
+    }
   }
 };
 
