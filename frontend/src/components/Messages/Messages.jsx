@@ -20,28 +20,18 @@ import axios from 'axios';
 const compressImage = async (file) => {
   console.log('🔧 Starting compression for:', file.name, 'Size:', file.size, 'Type:', file.type);
   
-  // Проверяем размер файла (4 МБ)
-  const maxSize = 4 * 1024 * 1024; // 4 МБ
-  if (file.size <= maxSize) {
-    console.log('🔧 File size is within limits, no compression needed');
-    return file;
-  }
+  // Принудительная конвертация HEIC/HEIF → JPEG на клиенте (всегда)
+  const isHeic = file.type === 'image/heic' || file.type === 'image/heif' || 
+                 file.name.toLowerCase().endsWith('.heic') || 
+                 file.name.toLowerCase().endsWith('.heif');
   
-  // Проверяем, является ли файл HDR (HEIC/HEIF)
-  const isHDR = file.type === 'image/heic' || file.type === 'image/heif' || 
-               file.name.toLowerCase().includes('hdr') ||
-               file.name.toLowerCase().includes('dolby') ||
-               file.name.toLowerCase().endsWith('.heic') || 
-               file.name.toLowerCase().endsWith('.heif');
-  
-  if (isHDR) {
-    console.log('🎨 HDR/HEIC file detected, preserving high quality');
+  if (isHeic) {
+    console.log('📲 HEIC/HEIF detected, converting to JPEG for messages');
     try {
-      // Для HDR изображений используем более высокое качество конвертации
       const convertedBlob = await heic2any({
         blob: file,
         toType: 'image/jpeg',
-        quality: 0.95 // Высокое качество для HDR
+        quality: 0.9
       });
       
       const convertedFile = new File([convertedBlob], file.name.replace(/\.(heic|heif)$/i, '.jpg'), {
@@ -49,17 +39,24 @@ const compressImage = async (file) => {
         lastModified: Date.now()
       });
       
-      console.log('🎨 HDR/HEIC converted to high-quality JPEG:', {
+      console.log('✅ HEIC/HEIF converted to JPEG for messages:', {
         originalSize: file.size,
         convertedSize: convertedFile.size,
-        quality: '95%'
+        quality: '90%'
       });
       
       return convertedFile;
     } catch (conversionError) {
-      console.warn('⚠️ HDR/HEIC conversion failed, using original file:', conversionError);
+      console.warn('⚠️ HEIC/HEIF conversion failed, using original file:', conversionError);
       return file;
     }
+  }
+  
+  // Проверяем размер файла (5 МБ)
+  const maxSize = 5 * 1024 * 1024; // 5 МБ
+  if (file.size <= maxSize) {
+    console.log('🔧 File size is within limits, no compression needed');
+    return file;
   }
   
   return new Promise((resolve, reject) => {

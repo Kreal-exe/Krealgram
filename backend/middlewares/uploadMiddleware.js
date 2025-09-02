@@ -98,7 +98,20 @@ const uploadToGoogleDrive = async (req, res, next) => {
         
         console.log(`[IMAGE_COMPRESSION] ✅ Сжатие применено: ${compressedResult.buffer.length} байт`);
         
-        // Создаем превью для изображений (только для постов и аватарок, НЕ для сообщений)
+        // 1) Сначала загружаем основной файл на Google Drive
+        let uploadFilename = originalFilename;
+        if (context === 'avatar' && username) {
+          uploadFilename = `avatar_${username}${path.extname(originalFilename)}`;
+        }
+        
+        const result = await googleDrive.uploadFile(
+          compressedResult.buffer, 
+          uploadFilename, 
+          fileMimetype, 
+          folderId
+        );
+
+        // 2) Создаем превью (только для постов и аватарок, НЕ для сообщений)
         let thumbnailUrl = null;
         if (context !== 'message') {
           try {
@@ -130,21 +143,14 @@ const uploadToGoogleDrive = async (req, res, next) => {
             thumbnailUrl = thumbnailResult.secure_url;
           } catch (thumbnailError) {
             console.error('[THUMBNAIL_ERROR] Не удалось создать превью:', thumbnailError);
+            // Fallback для HEIC/HEIF: используем прокси превью с бэкенда
+            if (fileMimetype === 'image/heic' || fileMimetype === 'image/heif') {
+              const baseUrl = `${req.protocol}://${req.get('host')}`;
+              thumbnailUrl = `${baseUrl}/api/proxy-drive/${result.fileId}?type=thumbnail`;
+              console.log('[THUMBNAIL_FALLBACK] Используем прокси превью для HEIC/HEIF:', thumbnailUrl);
+            }
           }
         }
-
-        // Загрузка сжатого файла на Google Drive
-        let uploadFilename = originalFilename;
-        if (context === 'avatar' && username) {
-          uploadFilename = `avatar_${username}${path.extname(originalFilename)}`;
-        }
-        
-        const result = await googleDrive.uploadFile(
-          compressedResult.buffer, 
-          uploadFilename, 
-          fileMimetype, 
-          folderId
-        );
 
         req.uploadResult = {
           secure_url: result.secure_url,
