@@ -48,6 +48,13 @@ const ExternalVideoUpload = ({ isOpen, onClose, onVideoDownloaded }) => {
     }
   };
 
+  const normalizeUrl = (raw) => {
+    if (!raw) return '';
+    const trimmed = raw.trim();
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return `https://${trimmed}`;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     
@@ -56,7 +63,9 @@ const ExternalVideoUpload = ({ isOpen, onClose, onVideoDownloaded }) => {
       return;
     }
 
-    const detectedPlatform = detectPlatformFromUrl(url);
+    const normalized = normalizeUrl(url);
+
+    const detectedPlatform = detectPlatformFromUrl(normalized);
     if (!detectedPlatform) {
       setError('Unsupported platform. Please use TikTok, Instagram, or YouTube URLs.');
       return;
@@ -95,7 +104,7 @@ const ExternalVideoUpload = ({ isOpen, onClose, onVideoDownloaded }) => {
       return videoId;
     };
 
-    const videoId = extractYouTubeId(url);
+    const videoId = extractYouTubeId(normalized);
     if (!videoId) {
       setError('Invalid YouTube URL');
       return;
@@ -104,7 +113,7 @@ const ExternalVideoUpload = ({ isOpen, onClose, onVideoDownloaded }) => {
       const videoData = {
         platform: 'youtube',
         videoId: videoId,
-        originalUrl: url.trim(),
+        originalUrl: normalized,
         embedUrl: `https://www.youtube.com/embed/${videoId}`,
         thumbnailUrl: `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`
       };
@@ -112,7 +121,7 @@ const ExternalVideoUpload = ({ isOpen, onClose, onVideoDownloaded }) => {
       const processedData = {
         success: true,
         platform: 'youtube',
-        originalUrl: url.trim(),
+        originalUrl: normalized,
         videoData: videoData,
         thumbnailUrl: videoData.thumbnailUrl,
         embedUrl: videoData.embedUrl,
@@ -138,7 +147,7 @@ const ExternalVideoUpload = ({ isOpen, onClose, onVideoDownloaded }) => {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ url: url.trim() })
+        body: JSON.stringify({ url: normalized })
       });
 
       const data = await response.json();
@@ -215,7 +224,7 @@ const ExternalVideoUpload = ({ isOpen, onClose, onVideoDownloaded }) => {
             </label>
             <input
               id="video-url"
-              type="url"
+              type="text"
               value={url}
               onChange={handleUrlChange}
               placeholder="Paste video link here..."

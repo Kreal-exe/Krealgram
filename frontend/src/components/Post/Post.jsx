@@ -14,6 +14,19 @@ import { API_URL } from '../../config';
 import './Post.css';
 
 const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
+  // Выбор рабочего превью YouTube с фолбэками
+  const getYouTubeThumbWithFallbacks = (videoId) => {
+    const candidates = [
+      // Надёжный старт — sddefault
+      `https://img.youtube.com/vi/${videoId}/sddefault.jpg`,
+      `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
+      `https://img.youtube.com/vi/${videoId}/mqdefault.jpg`,
+      `https://img.youtube.com/vi/${videoId}/default.jpg`,
+      // В конце — maxresdefault (если вдруг доступен)
+      `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`
+    ];
+    return candidates[0];
+  };
   // --- DEBUG LOG ---
   // Удаляем отладочный лог
   // console.log('[POST_DEBUG] Rendering Post component with data:', {
@@ -340,6 +353,7 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
       <div className="post-image-container">
         {(() => {
           if (post.youtubeData && post.youtubeData.embedUrl) {
+            const baseThumb = post.youtubeData.thumbnailUrl;
             return (
               <div 
                 style={{ 
@@ -347,7 +361,7 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
                   width: '100%', 
                   height: '500px', 
                   cursor: 'pointer',
-                  backgroundImage: `url(${post.youtubeData.thumbnailUrl})`,
+                  backgroundImage: `url(${baseThumb})`,
                   backgroundSize: 'cover',
                   backgroundPosition: 'center',
                   display: 'flex',
@@ -358,13 +372,23 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
                 onClick={() => onImageClick(post)}
               >
                 <img 
-                  src={post.youtubeData.thumbnailUrl}
+                  src={baseThumb}
                   alt=""
                   style={{ display: 'none' }}
                   onError={(e) => {
-                    if (e.target.src.includes('maxresdefault')) {
-                      const fallbackUrl = e.target.src.replace('maxresdefault', 'hqdefault');
-                      e.target.parentElement.style.backgroundImage = `url(${fallbackUrl})`;
+                    const id = extractYouTubeId(post.youtubeData?.watchUrl || post.videoUrl || '');
+                    const fallbacks = [
+                      'sddefault', 'hqdefault', 'mqdefault', 'default'
+                    ];
+                    for (const size of fallbacks) {
+                      const url = id ? `https://img.youtube.com/vi/${id}/${size}.jpg` : baseThumb;
+                      const probe = new Image();
+                      probe.onload = () => {
+                        e.target.parentElement.style.backgroundImage = `url(${url})`;
+                      };
+                      probe.onerror = () => {};
+                      probe.src = url;
+                      break;
                     }
                   }}
                 />
@@ -386,7 +410,7 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
           } else if (post.videoUrl && (post.videoUrl.includes('youtube') || post.videoUrl.includes('youtu.be'))) {
             // Показываем превью вместо iframe
             const videoId = extractYouTubeId(post.videoUrl);
-            const thumbnailUrl = videoId ? `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg` : null;
+            const thumbnailUrl = videoId ? getYouTubeThumbWithFallbacks(videoId) : null;
             
             return (
               <div 
@@ -405,6 +429,28 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
                 }}
                 onClick={() => onImageClick(post)}
               >
+                {/* Невидимая картинка, чтобы отработать фолбэки */}
+                {thumbnailUrl && (
+                  <img
+                    src={thumbnailUrl}
+                    alt=""
+                    style={{ display: 'none' }}
+                    onError={(e) => {
+                      if (!videoId) return;
+                      const chain = ['sddefault','hqdefault','mqdefault','default'];
+                      for (const size of chain) {
+                        const url = `https://img.youtube.com/vi/${videoId}/${size}.jpg`;
+                        const test = new Image();
+                        test.onload = () => {
+                          e.target.parentElement.style.backgroundImage = `url(${url})`;
+                        };
+                        test.onerror = () => {};
+                        test.src = url;
+                        break;
+                      }
+                    }}
+                  />
+                )}
                 <div style={{
                   background: 'rgba(0,0,0,0.7)',
                   borderRadius: '50%',
@@ -423,7 +469,7 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
           } else if (post.videoUrl && (post.videoUrl.includes('youtube') || post.videoUrl.includes('youtu.be')) && window.innerWidth <= 768) {
             // YouTube на мобильных - показываем превью
             const videoId = extractYouTubeId(post.videoUrl);
-            const thumbnailUrl = videoId ? `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg` : null;
+            const thumbnailUrl = videoId ? getYouTubeThumbWithFallbacks(videoId) : null;
             
             return (
               <div 
@@ -442,6 +488,27 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
                 }}
                 onClick={() => onImageClick(post)}
               >
+                {thumbnailUrl && (
+                  <img
+                    src={thumbnailUrl}
+                    alt=""
+                    style={{ display: 'none' }}
+                    onError={(e) => {
+                      if (!videoId) return;
+                      const chain = ['sddefault','hqdefault','mqdefault','default'];
+                      for (const size of chain) {
+                        const url = `https://img.youtube.com/vi/${videoId}/${size}.jpg`;
+                        const test = new Image();
+                        test.onload = () => {
+                          e.target.parentElement.style.backgroundImage = `url(${url})`;
+                        };
+                        test.onerror = () => {};
+                        test.src = url;
+                        break;
+                      }
+                    }}
+                  />
+                )}
                 <div style={{
                   background: 'rgba(0,0,0,0.7)',
                   borderRadius: '50%',

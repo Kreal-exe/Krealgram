@@ -6,6 +6,37 @@ import { API_URL } from '../../config';
 import ExternalVideoUpload from '../ExternalVideoUpload/ExternalVideoUpload';
 import './CreatePost.css';
 
+// Последовательно пытаемся получить рабочее превью YouTube
+const resolveYouTubeThumbnailUrl = async (videoId) => {
+  const candidates = [
+    // Сразу пробуем sddefault как самый надёжный
+    `https://img.youtube.com/vi/${videoId}/sddefault.jpg`,
+    `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
+    `https://img.youtube.com/vi/${videoId}/mqdefault.jpg`,
+    `https://img.youtube.com/vi/${videoId}/default.jpg`,
+    // И в конце — maxresdefault (если вдруг доступен)
+    `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`
+  ];
+
+  for (const url of candidates) {
+    try {
+      // Проверяем загрузку изображения через объект Image
+      // чтобы избежать лишних сетевых ошибок в UI
+      // и выбрать первый реально доступный вариант
+      // eslint-disable-next-line no-await-in-loop
+      const ok = await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(true);
+        img.onerror = () => resolve(false);
+        img.src = url;
+      });
+      if (ok) return url;
+    } catch (_) {}
+  }
+  // На крайний случай вернём placeholder
+  return `https://img.youtube.com/vi/${videoId}/default.jpg`;
+};
+
 // Функция для сжатия изображений
 const compressImage = async (file) => {
   console.log('🔧 Starting compression for:', file.name, 'Size:', file.size, 'Type:', file.type);
@@ -310,8 +341,21 @@ const CreatePost = () => {
     
     // Улучшенная логика превью для разных платформ
     if (videoData.platform === 'youtube' && videoData.videoId) {
-      const thumbnailUrl = `https://img.youtube.com/vi/${videoData.videoId}/maxresdefault.jpg`;
-      setPreviewUrl(thumbnailUrl);
+      const resolvedThumb = await resolveYouTubeThumbnailUrl(videoData.videoId);
+      setPreviewUrl(resolvedThumb);
+      // Перезаписываем превью, чтобы в базу ушло рабочее
+      setParsedVideoData(prev => {
+        const base = videoData || prev || {};
+        const updated = {
+          ...base,
+          thumbnailUrl: resolvedThumb,
+          videoData: {
+            ...(base.videoData || {}),
+            thumbnailUrl: resolvedThumb
+          }
+        };
+        return updated;
+      });
     } else if (videoData.thumbnailUrl) {
       // Для TikTok/Instagram используем проксированный GIF
       if (videoData.platform === 'tiktok' || videoData.platform === 'instagram') {
@@ -471,6 +515,27 @@ const CreatePost = () => {
                       className="external-video-thumbnail"
                       style={{ backgroundImage: `url(${previewUrl})` }}
                     >
+                      {/* Невидимое изображение для каскада фолбеков YouTube */}
+                      <img 
+                        src={previewUrl}
+                        alt=""
+                        style={{ display: 'none' }}
+                        onError={() => {
+                          const vid = parsedVideoData?.videoId;
+                          if (!vid) return;
+                          const chain = ['sddefault','hqdefault','mqdefault','default'];
+                          for (const size of chain) {
+                            const url = `https://img.youtube.com/vi/${vid}/${size}.jpg`;
+                            const probe = new Image();
+                            probe.onload = () => {
+                              setPreviewUrl(url);
+                            };
+                            probe.onerror = () => {};
+                            probe.src = url;
+                            break;
+                          }
+                        }}
+                      />
                       <div className="external-video-play-button">
                         <svg width="24" height="24" fill="white" viewBox="0 0 24 24">
                           <path d="M8 5v14l11-7z"/>
