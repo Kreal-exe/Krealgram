@@ -197,6 +197,34 @@ class EmailTemplateManager {
   }
 
   /**
+   * Подготавливает данные для шаблона уведомления о новом посте
+   * @param {Object} post - объект поста с заполненным автором
+   * @returns {Object} данные для шаблона
+   */
+  preparePostNotificationData(post) {
+    const appUrl = process.env.FRONTEND_URL || 'https://krealgram.com';
+
+    // Определяем превью: gifPreview > thumbnailUrl > image
+    const thumbnailUrl = this.getProxiedImageUrl(
+      post.gifPreview || post.thumbnailUrl || ''
+    );
+
+    const imageUrl = this.getProxiedImageUrl(
+      (!thumbnailUrl && post.image) ? post.image : ''
+    );
+
+    return {
+      authorName: post.author?.username || 'Unknown',
+      caption: post.caption || '',
+      postId: post._id?.toString() || '',
+      appUrl,
+      thumbnailUrl: thumbnailUrl || '',
+      gifPreview: post.gifPreview ? this.getProxiedImageUrl(post.gifPreview) : '',
+      imageUrl: imageUrl || ''
+    };
+  }
+
+  /**
    * Создает превью текста сообщения (обрезает длинный текст)
    * @param {string} text - исходный текст
    * @param {number} maxLength - максимальная длина

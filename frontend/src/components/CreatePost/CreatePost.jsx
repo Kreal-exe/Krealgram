@@ -5,6 +5,7 @@ import ImageProcessor from '../../utils/imageProcessor';
 import { API_URL } from '../../config';
 import ExternalVideoUpload from '../ExternalVideoUpload/ExternalVideoUpload';
 import './CreatePost.css';
+import { compressVideo } from '../../utils/videoCompressor';
 
 // Последовательно пытаемся получить рабочее превью YouTube
 const resolveYouTubeThumbnailUrl = async (videoId) => {
@@ -157,6 +158,7 @@ const CreatePost = () => {
   const [compressedFile, setCompressedFile] = useState(null);
   const [originalFileName, setOriginalFileName] = useState('');
   const [compressing, setCompressing] = useState(false);
+  const [compressionProgress, setCompressionProgress] = useState(0);
   const [mediaType, setMediaType] = useState('image');
   const [videoUrl, setVideoUrl] = useState('');
   const [parsedVideoData, setParsedVideoData] = useState(null);
@@ -198,11 +200,19 @@ const CreatePost = () => {
       setMediaType(isVideo ? 'video' : 'image');
 
       if (isVideo) {
-        // Для видео создаем превью
-        const videoUrl = URL.createObjectURL(file);
-        setPreviewUrl(videoUrl);
-        setCompressedFile(file);
-        setOriginalFileName(file.name);
+        try {
+          setCompressionProgress(0);
+          const videoPreviewUrl = URL.createObjectURL(file);
+          setPreviewUrl(videoPreviewUrl);
+          // Сжимаем видео в mp4 с сохранением базового имени
+          const compressed = await compressVideo(file, (p) => setCompressionProgress(p));
+          setCompressedFile(compressed);
+          setOriginalFileName(file.name);
+        } catch (videoCompressionError) {
+          console.warn('⚠️ Video compression failed, using original file:', videoCompressionError);
+          setCompressedFile(file);
+          setOriginalFileName(file.name);
+        }
       } else {
         // Для изображений сжимаем
         try {
@@ -482,7 +492,7 @@ const CreatePost = () => {
 
         {compressing && (
           <div className="compression-status">
-            {mediaType === 'video' ? 'Processing video...' : 'Processing image...'}
+            {mediaType === 'video' ? `Compressing video... ${compressionProgress}%` : 'Processing image...'}
           </div>
         )}
 

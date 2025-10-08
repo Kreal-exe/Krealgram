@@ -102,5 +102,26 @@ const sendNewMessageNotification = async (recipientEmail, message, sender, recip
 module.exports = {
   sendPasswordResetEmail,
   sendEmailVerificationEmail,
-  sendNewMessageNotification
+  sendNewMessageNotification,
+  /**
+   * Отправка уведомления о новом посте одному получателю
+   */
+  sendNewPostNotification: async (recipientEmail, post) => {
+    try {
+      const data = emailTemplateManager.preparePostNotificationData(post);
+      const htmlContent = await emailTemplateManager.renderTemplate('new-post-notification', data);
+
+      const mailOptions = {
+        from: process.env.EMAIL_USER,
+        to: recipientEmail,
+        subject: `New post from ${data.authorName} on Krealgram`,
+        html: htmlContent
+      };
+
+      await transporter.sendMail(mailOptions);
+      console.log(`📧 New post email sent to ${recipientEmail}`);
+    } catch (err) {
+      console.error('Error sending new post email:', err);
+    }
+  }
 }; 

@@ -146,11 +146,52 @@ exports.createPost = async (req, res) => {
 
     // Населяем пост данными автора
     const populatedPost = await Post.findById(savedPost._id)
-      .populate('author', 'username avatar');
+      .populate('author', 'username avatar email followers');
 
     // Добавляем размер файла в ответ, если есть uploadResult
     if (req.uploadResult && req.uploadResult.bytes) {
       populatedPost.bytes = req.uploadResult.bytes;
+    }
+
+    // Асинхронная отправка email подписчикам
+    try {
+      const { sendNewPostNotification } = require('../utils/emailService');
+      const emailTemplateManager = require('../utils/emailTemplateManager');
+
+      // Подготовка безопасных превью для письма (с учетом прокси изображений)
+      const postForEmail = {
+        _id: populatedPost._id,
+        caption: populatedPost.caption || '',
+        author: {
+          username: populatedPost.author?.username,
+          avatar: populatedPost.author?.avatar
+        },
+        // Используем thumbnailUrl/youtubeData/изображение как в фиде
+        thumbnailUrl: populatedPost.thumbnailUrl || populatedPost.youtubeData?.thumbnailUrl || null,
+        gifPreview: populatedPost.gifPreview || null,
+        image: populatedPost.image || null
+      };
+
+      // Получаем список подписчиков с email
+      const authorWithFollowers = await User.findById(authorId)
+        .populate({ path: 'followers', select: 'email username _id' })
+        .select('followers')
+        .lean();
+
+      const followers = authorWithFollowers?.followers || [];
+
+      // Отправляем письма последовательно либо батчами (не блокируя ответ)
+      const tasks = followers
+        .filter(f => f && f.email)
+        .map(f => sendNewPostNotification(f.email, postForEmail));
+      // Не ожидаем завершения всех писем, чтобы не блокировать ответ клиенту
+      Promise.allSettled(tasks).then(results => {
+        const ok = results.filter(r => r.status === 'fulfilled').length;
+        const fail = results.length - ok;
+        console.log(`📧 New post emails: sent=${ok}, failed=${fail}`);
+      });
+    } catch (emailErr) {
+      console.error('New post email dispatch error:', emailErr);
     }
 
     res.status(201).json(populatedPost);

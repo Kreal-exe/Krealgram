@@ -1,0 +1,32 @@
+<div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto;">
+  <img src="https://krealgram.com/logo.png" alt="Krealgram Logo" style="max-width: 150px; margin-bottom: 20px;" />
+  <h2 style="color: #262626;">New post from {{authorName}}</h2>
+
+  {{#if caption}}
+    <div style="background-color: #f8f9fa; border-left: 4px solid #0095f6; padding: 15px; margin: 20px 0; border-radius: 4px;">
+      <p style="margin: 0; color: #262626; font-style: italic; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">"{{caption}}"</p>
+    </div>
+  {{/if}}
+
+  {{#if gifPreview}}
+    <img src="{{gifPreview}}" alt="Видео-превью" style="width: 100%; max-height: 320px; object-fit: cover; display: block; border-radius: 8px;" onerror="this.style.display='none'" />
+  {{/if}}
+
+  {{#if thumbnailUrl}}
+    {{#unless gifPreview}}
+      <img src="{{thumbnailUrl}}" alt="Превью поста" style="width: 100%; max-height: 320px; object-fit: cover; display: block; border-radius: 8px;" onerror="this.style.display='none'" />
+    {{/unless}}
+  {{/if}}
+
+  {{#if imageUrl}}
+    {{#unless thumbnailUrl}}
+      <img src="{{imageUrl}}" alt="Медиа поста" style="width: 100%; max-height: 320px; object-fit: cover; display: block; border-radius: 8px;" onerror="this.style.display='none'" />
+    {{/unless}}
+  {{/if}}
+
+  <a href="{{appUrl}}/post/{{postId}}" style="display: inline-block; background-color: #0095f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; margin: 20px 0;">View on Krealgram</a>
+
+  <hr style="border: none; border-top: 1px solid #dbdbdb; margin: 20px 0;">
+  <p style="color: #8e8e8e; font-size: 12px;">This is an automated email, please do not reply.</p>
+</div>
+

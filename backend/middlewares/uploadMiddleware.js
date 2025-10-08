@@ -180,11 +180,16 @@ const uploadToGoogleDrive = async (req, res, next) => {
       // Для видео определяем правильную папку
       let videoFolderId = folderId;
       if (context === 'post') {
+        // Всегда отправляем видео в отдельную папку VIDEOS
         videoFolderId = process.env.GOOGLE_DRIVE_VIDEOS_FOLDER_ID || process.env.GOOGLE_DRIVE_POSTS_FOLDER_ID;
       }
 
       // Загрузка файла на Google Drive
+      // Сохраняем исходное имя, но если расширение не .mp4, приводим к .mp4 (после клиентского сжатия)
       let uploadFilename = originalFilename;
+      if (path.extname(uploadFilename).toLowerCase() !== '.mp4') {
+        uploadFilename = uploadFilename.replace(/\.[^.]+$/i, '.mp4');
+      }
       if (context === 'avatar' && username) {
         uploadFilename = `avatar_${username}${path.extname(originalFilename)}`;
       }
