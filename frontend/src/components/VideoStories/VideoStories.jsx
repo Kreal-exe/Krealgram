@@ -1,19 +1,16 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { getAvatarUrl, getAvatarThumbnailUrl } from '../../utils/imageUtils';
 import { getVideoPreviewThumbnail } from '../../utils/videoUtils';
 import videoManager from '../../utils/videoManager';
 import VideoStoriesModal from './VideoStoriesModal';
 import { API_URL } from '../../config';
 import './VideoStories.css';
-import axios from 'axios';
-
-const VideoStories = React.memo(() => {
+const VideoStories = ({ isGuest = false, onRequireAuth }) => {
   const [videoUsers, setVideoUsers] = useState([]);
   const [selectedUser, setSelectedUser] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [viewedUsers, setViewedUsers] = useState(new Set());
-  const [videos, setVideos] = useState([]);
 
   useEffect(() => {
     // Проверяем кэш перед запросом
@@ -45,17 +42,15 @@ const VideoStories = React.memo(() => {
   const fetchVideoUsers = async () => {
     try {
       const token = localStorage.getItem('token');
-      
-      if (!token) {
-        setLoading(false);
-        return;
+      const headers = {
+        'Content-Type': 'application/json'
+      };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
       }
       
       const response = await fetch(`${API_URL}/api/posts/video-users`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
+        headers
       });
       
       if (response.ok) {
@@ -73,17 +68,6 @@ const VideoStories = React.memo(() => {
       console.error('Error fetching video users:', error);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const fetchUserVideos = async () => {
-    try {
-      const response = await axios.get('/api/posts/user-videos', {
-        params: { userId: selectedUser._id }
-      });
-      setVideos(response.data);
-    } catch (error) {
-      console.error('Error fetching user videos:', error);
     }
   };
 
@@ -155,10 +139,12 @@ const VideoStories = React.memo(() => {
           user={selectedUser}
           isOpen={isModalOpen}
           onClose={closeModal}
+          isGuest={isGuest}
+          onRequireAuth={onRequireAuth}
         />
       )}
     </>
   );
-});
+};
 
-export default VideoStories; 
+export default React.memo(VideoStories);

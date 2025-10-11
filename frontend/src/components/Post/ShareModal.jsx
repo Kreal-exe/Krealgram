@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './ShareModal.css';
 
-const ShareModal = ({ isOpen, onClose, postId, post }) => {
+const ShareModal = ({ isOpen, onClose, postId, post, isGuest = false, onRequireAuth }) => {
   const [copySuccess, setCopySuccess] = useState(false);
   const navigate = useNavigate();
 
@@ -13,6 +13,13 @@ const ShareModal = ({ isOpen, onClose, postId, post }) => {
   const handleSendInMessages = () => {
     if (!post) {
       console.error('Нет данных поста для ShareModal');
+      return;
+    }
+
+    if (isGuest) {
+      if (typeof onRequireAuth === 'function') {
+        onRequireAuth();
+      }
       return;
     }
 

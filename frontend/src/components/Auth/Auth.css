@@ -118,6 +118,23 @@
   background: #dbdbdb;
 }
 
+.auth-guest {
+  margin: 15px 0;
+}
+
+.guest-link {
+  color: #0095f6;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  transition: color 0.2s;
+}
+
+.guest-link:hover {
+  color: #1877f2;
+  text-decoration: underline;
+}
+
 .auth-forgot {
   margin-bottom: 8px;
 }

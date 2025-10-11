@@ -1,4 +1,6 @@
 const User = require('../models/userModel');
+const Post = require('../models/postModel');
+const { getMediaUrl, getVideoThumbnailUrl, getReliableThumbnailUrl } = require('../utils/urlUtils');
 
 // @desc    Поиск пользователей по имени пользователя (username)
 // @route   GET /api/search/users?q=query&page=1&limit=10
@@ -6,7 +8,7 @@ const User = require('../models/userModel');
 exports.searchUsers = async (req, res) => {
   try {
     const { q, page = 1, limit = 10 } = req.query;
-    const currentUserId = req.user.id; // ID текущего пользователя, чтобы исключить его из поиска
+    const currentUserId = req.user?.id; // Может отсутствовать для гостей
 
     if (!q || q.trim() === '') {
       return res.status(400).json({ message: 'Search query cannot be empty.' });
@@ -20,19 +22,21 @@ exports.searchUsers = async (req, res) => {
     const skip = (pageNum - 1) * limitNum;
 
     // Ищем пользователей, у которых username соответствует regex, и исключаем текущего пользователя
-    const users = await User.find({
-      username: regex,
-      // _id: { $ne: currentUserId } // Временно закомментировано для теста
-    })
+    const userFilter = {
+      username: regex
+    };
+
+    if (currentUserId) {
+      userFilter._id = { $ne: currentUserId };
+    }
+
+    const users = await User.find(userFilter)
     .select('username avatar bio followers following') // Выбираем только необходимые поля
     .skip(skip)
     .limit(limitNum)
     .lean();
 
-    const totalUsersFound = await User.countDocuments({
-        username: regex,
-        // _id: { $ne: currentUserId } // Временно закомментировано для теста
-    });
+    const totalUsersFound = await User.countDocuments(userFilter);
 
     res.status(200).json({
       message: 'Users found successfully',
@@ -46,4 +50,96 @@ exports.searchUsers = async (req, res) => {
     console.error('Error searching users:', error);
     res.status(500).json({ message: 'Server error occurred while searching users.', error: error.message });
   }
-}; 
+};
+
+// @desc    Поиск пользователей и постов по запросу
+// @route   GET /api/search?q=query
+// @access  Public (auth optional)
+exports.searchAll = async (req, res) => {
+  try {
+    const { q, userLimit = 10, postLimit = 10 } = req.query;
+
+    if (!q || q.trim() === '') {
+      return res.status(400).json({ message: 'Search query cannot be empty.' });
+    }
+
+    const searchQuery = q.trim();
+    const regex = new RegExp(searchQuery, 'i');
+
+    const usersPromise = User.find({ username: regex })
+      .select('username avatar bio followers following')
+      .limit(parseInt(userLimit, 10))
+      .lean();
+
+    const postsPromise = Post.find({ caption: { $regex: regex } })
+      .populate('author', 'username avatar')
+      .sort({ createdAt: -1 })
+      .limit(parseInt(postLimit, 10))
+      .lean();
+
+    const [users, posts] = await Promise.all([usersPromise, postsPromise]);
+
+    const postsWithMedia = posts.map(post => {
+      const postObj = { ...post };
+      let imageUrl = null;
+      let thumbnailUrl = post.thumbnailUrl || null;
+
+      if (!post.image && post.youtubeData) {
+        const fallback = post.youtubeData.thumbnailUrl || post.youtubeData.preview || null;
+        imageUrl = fallback;
+        if (!thumbnailUrl && fallback) {
+          thumbnailUrl = fallback;
+        }
+      } else if (post.image) {
+        imageUrl = post.image.startsWith('http')
+          ? post.image
+          : getMediaUrl(post.image, post.mediaType === 'video' ? 'video' : 'image');
+
+        if (!thumbnailUrl) {
+          thumbnailUrl = post.image.startsWith('http')
+            ? post.image
+            : getReliableThumbnailUrl(post.image);
+        }
+      } else if (post.imageUrl) {
+        imageUrl = post.imageUrl;
+        if (!thumbnailUrl) {
+          thumbnailUrl = post.imageUrl;
+        }
+      }
+
+      if (!thumbnailUrl && imageUrl) {
+        thumbnailUrl = imageUrl;
+      }
+
+      if (!thumbnailUrl && post.mediaType === 'video') {
+        thumbnailUrl = getVideoThumbnailUrl(post.image || post.imageUrl);
+      }
+
+      return {
+        _id: post._id,
+        caption: post.caption,
+        createdAt: post.createdAt,
+        author: post.author ? {
+          _id: post.author._id,
+          username: post.author.username,
+          avatar: post.author.avatar
+        } : null,
+        imageUrl,
+        thumbnailUrl,
+        mediaType: post.mediaType,
+        youtubeData: post.youtubeData || null,
+        likesCount: post.likes ? post.likes.length : (post.likesCount || 0),
+        commentsCount: post.comments ? post.comments.length : (post.commentsCount || 0)
+      };
+    });
+
+    res.status(200).json({
+      message: 'Search completed successfully',
+      users,
+      posts: postsWithMedia
+    });
+  } catch (error) {
+    console.error('Error performing search:', error);
+    res.status(500).json({ message: 'Server error occurred while searching.', error: error.message });
+  }
+};

@@ -9,7 +9,7 @@ import videoManager from '../../utils/videoManager';
 import { API_URL } from '../../config';
 import './Feed.css';
 
-const Feed = ({ user }) => {
+const Feed = ({ user, isGuest = false, onRequireAuth }) => {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
@@ -51,8 +51,12 @@ const Feed = ({ user }) => {
       setError(null);
       try {
         const token = localStorage.getItem('token');
+        const headers = {};
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+        }
         const response = await fetch(`${API_URL}/api/posts?page=${page}&limit=10`, {
-          headers: { 'Authorization': `Bearer ${token}` }
+          headers
         });
         if (!response.ok) throw new Error('Network response was not ok');
         const data = await response.json();
@@ -168,10 +172,12 @@ const Feed = ({ user }) => {
 
     try {
       const token = localStorage.getItem('token');
+      const headers = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
       const response = await fetch(`${API_URL}/api/posts/${post._id}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+        headers
       });
       if (!response.ok) {
         throw new Error('Failed to fetch full post data');
@@ -232,7 +238,7 @@ const Feed = ({ user }) => {
       />
       
       {/* Video Stories */}
-      <VideoStories user={user} />
+      <VideoStories isGuest={isGuest} onRequireAuth={onRequireAuth} />
       
       {/* Posts */}
       <div className="feed">
@@ -242,8 +248,10 @@ const Feed = ({ user }) => {
                 post={post}
                 currentUser={user}
                 onPostUpdate={handlePostUpdate}
-              onImageClick={handleImageClick}
-              onDeletePost={handleDeletePost}
+                onImageClick={handleImageClick}
+                onDeletePost={handleDeletePost}
+                isGuest={isGuest}
+                onRequireAuth={onRequireAuth}
               />
             </div>
         ))}
@@ -268,6 +276,8 @@ const Feed = ({ user }) => {
           onNext={goToNextPost}
           canGoPrevious={canGoPrevious}
           canGoNext={canGoNext}
+          isGuest={isGuest}
+          onRequireAuth={onRequireAuth}
         />
       )}
 

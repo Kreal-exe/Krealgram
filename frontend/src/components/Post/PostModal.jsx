@@ -24,7 +24,9 @@ const PostModal = ({
   onPrevious,
   onNext,
   canGoPrevious,
-  canGoNext
+  canGoNext,
+  isGuest = false,
+  onRequireAuth
 }) => {
   const [postData, setPostData] = useState(initialPost);
   const [newComment, setNewComment] = useState('');
@@ -57,6 +59,15 @@ const PostModal = ({
   const commentInputRef = useRef(null);
 
   const token = localStorage.getItem('token');
+  const getProfilePath = (username) => {
+    if (!username) return '#';
+    return `/profile/${username}`;
+  };
+  const requireAuth = () => {
+    if (typeof onRequireAuth === 'function') {
+      onRequireAuth();
+    }
+  };
 
   // Обновляем состояние только при изменении initialPost
   useEffect(() => {
@@ -286,6 +297,10 @@ const PostModal = ({
   };
 
   const toggleLike = async () => {
+    if (isGuest) {
+      requireAuth();
+      return;
+    }
     if (!token || !currentUser || !postData) return;
     setIsLoadingLike(true);
     const wasLiked = isLikedByCurrentUser;
@@ -334,6 +349,10 @@ const PostModal = ({
 
   const handleCommentSubmit = async (e) => {
     e.preventDefault();
+    if (isGuest) {
+      requireAuth();
+      return;
+    }
     if (!newComment.trim() || !currentUser || !postData) return;
 
     const optimisticComment = {
@@ -352,12 +371,15 @@ const PostModal = ({
     setNewComment('');
 
     try {
+      const commentHeaders = {
+        'Content-Type': 'application/json'
+      };
+      if (token) {
+        commentHeaders['Authorization'] = `Bearer ${token}`;
+      }
       const response = await fetch(`${API_URL}/api/comments`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
+        headers: commentHeaders,
         body: JSON.stringify({ text: optimisticComment.text, postId: postId }),
       });
 
@@ -411,11 +433,13 @@ const PostModal = ({
 
   const handleDeleteComment = async (commentId) => {
     try {
+      const deleteHeaders = {};
+      if (token) {
+        deleteHeaders['Authorization'] = `Bearer ${token}`;
+      }
       const response = await fetch(`${API_URL}/api/comments/${commentId}`, {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+        headers: deleteHeaders
       });
 
       if (response.ok) {
@@ -449,12 +473,15 @@ const PostModal = ({
 
   const handleSaveEdit = async (newCaption) => {
     try {
+      const editHeaders = {
+        'Content-Type': 'application/json'
+      };
+      if (token) {
+        editHeaders['Authorization'] = `Bearer ${token}`;
+      }
       const response = await fetch(`${API_URL}/api/posts/${postId}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
+        headers: editHeaders,
         body: JSON.stringify({ caption: newCaption })
       });
 
@@ -536,7 +563,7 @@ const PostModal = ({
           {/* Исправленный блок post-header */}
           <div className="post-header">
             <div className="author-details-wrapper"> {/* Новый контейнер для аватара и имени */}
-              <Link to={`/profile/${postAuthor?.username}`} onClick={handleCaptionUsernameClick}>
+              <Link to={getProfilePath(postAuthor?.username)} onClick={handleCaptionUsernameClick}>
                 <img
                   src={getAvatarThumbnailUrl(postAuthor?.avatar)}
                   alt={postAuthor?.username}
@@ -547,7 +574,7 @@ const PostModal = ({
                   }}
                 />
               </Link>
-              <Link to={`/profile/${postAuthor?.username}`} onClick={handleCaptionUsernameClick} className="author-username">
+              <Link to={getProfilePath(postAuthor?.username)} onClick={handleCaptionUsernameClick} className="author-username">
                 {postAuthor?.username}
               </Link>
             </div>
@@ -674,7 +701,7 @@ const PostModal = ({
                         <div key={comment._id} id={`comment-${comment._id}`} className="comment">
                           <div className="comment-avatar-container">
                             {comment.user ? (
-                              <Link to={`/profile/${comment.user.username}`} onClick={() => handleCommentUsernameClick(comment.user.username)}>
+                              <Link to={getProfilePath(comment.user.username)} onClick={() => handleCommentUsernameClick(comment.user.username)}>
                                 <img
                                   src={getAvatarThumbnailUrl(comment.user.avatar)}
                                   alt={comment.user.username}
@@ -695,7 +722,7 @@ const PostModal = ({
                           </div>
                           <div className="comment-body">
                             {comment.user ? (
-                              <Link to={`/profile/${comment.user.username}`} onClick={() => handleCommentUsernameClick(comment.user.username)} className="comment-author">
+                              <Link to={getProfilePath(comment.user.username)} onClick={() => handleCommentUsernameClick(comment.user.username)} className="comment-author">
                                 {comment.user.username}
                               </Link>
                             ) : (
@@ -756,6 +783,8 @@ const PostModal = ({
           post={postData}
           isOpen={showShareModal}
           onClose={handleCloseShareModal}
+          isGuest={isGuest}
+          onRequireAuth={requireAuth}
         />
       )}
 

@@ -13,7 +13,7 @@ import VideoPreview from './VideoPreview';
 import { API_URL } from '../../config';
 import './Post.css';
 
-const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
+const Post = ({ post, currentUser, onPostUpdate, onImageClick, isGuest = false, onRequireAuth }) => {
   // Выбор рабочего превью YouTube с фолбэками
   const getYouTubeThumbWithFallbacks = (videoId) => {
     const candidates = [
@@ -60,6 +60,15 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
   const [isCaptionExpanded, setIsCaptionExpanded] = useState(false);
   const navigate = useNavigate();
   const token = localStorage.getItem('token');
+  const getProfilePath = (username) => {
+    if (!username) return '#';
+    return `/profile/${username}`;
+  };
+  const requireAuth = () => {
+    if (typeof onRequireAuth === 'function') {
+      onRequireAuth();
+    }
+  };
   const [isLoadingLike, setIsLoadingLike] = useState(false);
 
   useEffect(() => {
@@ -129,6 +138,10 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
   };
 
   const handleLike = async () => {
+    if (isGuest) {
+      requireAuth();
+      return;
+    }
     if (!token || !currentUser) return;
     setIsLoadingLike(true);
     const wasLiked = isLiked;
@@ -170,6 +183,10 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
 
   const handleComment = async (e) => {
     e.preventDefault();
+    if (isGuest) {
+      requireAuth();
+      return;
+    }
     if (!commentText.trim() || !token) return;
 
     try {
@@ -257,9 +274,17 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
     }
     setShowOptionsMenu(false);
   };
-  const handleSharePost = () => setIsShareModalVisible(true);
+  const handleSharePost = () => {
+    setIsShareModalVisible(true);
+  };
   const getImageSrc = () => getImageUrl(post.image);
-  const openLikesModal = () => { if (likesCount > 0) setIsLikesModalVisible(true); };
+  const openLikesModal = () => { 
+    if (isGuest) {
+      requireAuth();
+      return;
+    }
+    if (likesCount > 0) setIsLikesModalVisible(true); 
+  };
   const handleDeleteComment = async (commentId) => {
       try {
           const response = await fetch(`${API_URL}/api/comments/${commentId}`, {
@@ -324,7 +349,7 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
     <div className="post">
       <div className="post-header">
         <div className="post-user">
-          <Link to={`/profile/${postAuthor.username}`} className="user-link">
+          <Link to={getProfilePath(postAuthor.username)} className="user-link">
             <img 
               src={getAvatarThumbnailUrl(postAuthor.avatar)} 
               alt={postAuthor.username} 
@@ -646,7 +671,7 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
             displayedComments.map((comment) => (
               <div key={comment._id} className={`comment ${comment.isNew ? 'new-comment' : ''}`}>
                 {comment.user ? (
-                  <Link to={`/profile/${comment.user.username}`}>
+                  <Link to={getProfilePath(comment.user.username)}>
                     <img src={getAvatarThumbnailUrl(comment.user.avatar)} alt={comment.user.username} className="comment-avatar" onError={(e) => { e.target.src = '/default-avatar.png'; }} />
                   </Link>
                 ) : (
@@ -654,7 +679,7 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
                 )}
                 <div className="comment-content">
                   {comment.user ? (
-                    <Link to={`/profile/${comment.user.username}`} className="comment-username-link">
+                    <Link to={getProfilePath(comment.user.username)} className="comment-username-link">
                       {comment.user.username}
                     </Link>
                   ) : (
@@ -703,6 +728,8 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick }) => {
           post={post}
           isOpen={isShareModalVisible}
           onClose={() => setIsShareModalVisible(false)}
+          isGuest={isGuest}
+          onRequireAuth={requireAuth}
         />
       )}
       

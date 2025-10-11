@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const postController = require('../controllers/postController');
 const authMiddleware = require('../middlewares/authMiddleware');
+const optionalAuth = authMiddleware.optionalAuth;
 const { upload, uploadToGoogleDrive } = require('../middlewares/uploadMiddleware'); // Google Drive middleware
 
 // Создаем гибкий middleware для опциональной загрузки файлов
@@ -66,7 +67,7 @@ const optionalUpload = (req, res, next) => {
 
 // @route   POST api/posts
 // @desc    Создать новый пост
-// @access  Private
+// @access  Public (auth optional for personalized data)
 router.post('/', 
   authMiddleware, 
   (req, res, next) => {
@@ -168,13 +169,13 @@ router.post('/',
 
 // @route   GET api/posts/test-video-users
 // @desc    Тестовый endpoint для проверки
-// @access  Private
+// @access  Public (auth optional for personalized data)
 router.get('/test-video-users', authMiddleware, postController.testVideoUsers);
 
 // @route   GET api/posts/video-users
 // @desc    Получить пользователей с видео для stories
-// @access  Private
-router.get('/video-users', authMiddleware, postController.getVideoUsers);
+// @access  Public (auth optional for personalized data)
+router.get('/video-users', optionalAuth, postController.getVideoUsers);
 
 // @route   POST api/posts/external-video/download
 // @desc    Скачать и загрузить внешнее видео (TikTok, Instagram)
@@ -192,13 +193,13 @@ router.delete('/external-video/cancel', authMiddleware, postController.cancelExt
 router.post("/external-video", authMiddleware, postController.createExternalVideoPost);
 // @route   GET api/posts/user/:userId/videos
 // @desc    Получить все видео конкретного пользователя
-// @access  Private
-router.get('/user/:userId/videos', authMiddleware, postController.getUserVideos);
+// @access  Public (auth optional for personalized data)
+router.get('/user/:userId/videos', optionalAuth, postController.getUserVideos);
 
 // @route   GET api/posts/user/:userId
 // @desc    Получение всех постов конкретного пользователя
-// @access  Private
-router.get('/user/:userId', authMiddleware, postController.getUserPosts);
+// @access  Public (auth optional for personalized data)
+router.get('/user/:userId', optionalAuth, postController.getUserPosts);
 
 // @route   GET api/posts/:postId/likes
 // @desc    Получение всех лайков для поста
@@ -207,13 +208,13 @@ router.get('/:postId/likes', postController.getPostLikes);
 
 // @route   GET api/posts
 // @desc    Получить все посты
-// @access  Private
-router.get('/', authMiddleware, postController.getAllPosts);
+// @access  Public (auth optional for personalized data)
+router.get('/', optionalAuth, postController.getAllPosts);
 
 // @route   GET api/posts/:id
 // @desc    Получить пост по ID
-// @access  Private
-router.get('/:id', authMiddleware, postController.getPostById);
+// @access  Public (auth optional for personalized data)
+router.get('/:id', optionalAuth, postController.getPostById);
 
 // @route   PUT api/posts/:id
 // @desc    Обновление поста (caption)

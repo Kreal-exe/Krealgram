@@ -219,7 +219,7 @@ exports.createPost = async (req, res) => {
 
 // @desc    Get all posts (feed)
 // @route   GET /api/posts
-// @access  Private (assuming the feed is available to authenticated users)
+// @access  Public (with optional authentication for additional user info)
 exports.getAllPosts = async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1; // Current page, default 1

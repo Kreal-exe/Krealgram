@@ -16,6 +16,7 @@ import Sidebar from './components/Sidebar/Sidebar';
 import MobileNavigation from './components/Navigation/MobileNavigation';
 import PostPage from './components/Post/PostPage';
 import MobileNotificationsPage from './pages/MobileNotificationsPage';
+import GuestPageShell from './components/Guest/GuestPageShell';
 import { API_URL, LOCAL_URL, REMOTE_URL, checkAndSetApiUrl } from './config';
 import { initializeAvatarCache, checkProxyStatus } from './utils/imageUtils';
 import './App.css';
@@ -169,6 +170,7 @@ const App = () => {
             </PublicRoute>
           } />
           <Route path="/verify-email" element={<VerifyEmail />} />
+          
           <Route path="/*" element={
             isAuthenticated ? (
               <div className="main-layout">
@@ -188,7 +190,22 @@ const App = () => {
                 </main>
                 <MobileNavigation user={user} onLogout={handleLogout} unreadCount={unreadCount} />
               </div>
-            ) : <Navigate to="/" replace />
+            ) : (
+              <GuestPageShell
+                setIsAuthenticated={setIsAuthenticated}
+                setUser={setUser}
+                fetchUnreadCount={fetchUnreadCount}
+                renderContent={({ openAuthModal }) => (
+                  <Routes>
+                    <Route path="feed" element={<Feed user={null} isGuest={true} onRequireAuth={openAuthModal} />} />
+                    <Route path="search" element={<SearchPage />} />
+                    <Route path="profile/:username" element={<Profile user={null} isGuest={true} onRequireAuth={openAuthModal} />} />
+                    <Route path="post/:id" element={<PostPage isGuest={true} onRequireAuth={openAuthModal} />} />
+                    <Route path="*" element={<Navigate to="/feed" replace />} />
+                  </Routes>
+                )}
+              />
+            )
           } />
           <Route path="*" element={<NotFound />} />
         </Routes>

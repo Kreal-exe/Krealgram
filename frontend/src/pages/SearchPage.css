@@ -1,27 +1,26 @@
 .search-page {
-  padding: 20px;
-  max-width: 600px;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 16px;
+  max-width: 640px;
   margin: 0 auto;
-  min-height: calc(100vh - 60px);
+  height: calc(100vh - 60px);
+  box-sizing: border-box;
 
   @supports (height: 1dvh) {
-    min-height: calc(100dvh - 60px);
+    height: calc(100dvh - 60px);
   }
 }
 
 .search-container {
+  flex: 1;
   background: white;
-  border-radius: 8px;
+  border-radius: 12px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-  overflow: hidden;
   border: 1px solid #dbdbdb;
-  @media(max-width: 680px) {
-    max-height: calc(90vh - 60px);
-
-    @supports (height: 1dvh) {
-      max-height: calc(90dvh - 60px);
-    }
-  }
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .search-header {
@@ -57,10 +56,97 @@
 
 .search-results {
   background: white;
-  padding: 0 10px;
-  max-height: 60vh !important;
-  overflow-y: scroll !important;
-  overflow-x: hidden !important;
+  padding: 0 18px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable both-edges;
+
+  @media (max-width: 680px) {
+    padding-bottom: 90px;
+  }
+}
+
+.search-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-bottom: 16px;
+}
+
+.search-section-title {
+  margin: 0 0 12px 4px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #262626;
+}
+
+.search-post-card {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+  color: inherit;
+  padding: 10px 8px;
+  border-radius: 8px;
+  transition: background-color 0.2s;
+  gap: 12px;
+}
+
+.search-post-card:hover {
+  background-color: #f5f5f5;
+}
+
+.search-post-thumbnail {
+  width: 72px;
+  height: 72px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #f0f0f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.search-post-thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.search-post-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.search-post-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #262626;
+  font-weight: 600;
+}
+
+.search-post-author img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.search-post-caption {
+  font-size: 13px;
+  color: #545454;
+  line-height: 1.3;
+  /* max-height: 3.4em; */
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .search-loading,

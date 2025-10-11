@@ -4,7 +4,7 @@ import Post from './Post';
 import PostModal from '../Post/PostModal';
 import { API_URL } from '../../config';
 
-const PostPage = () => {
+const PostPage = ({ isGuest = false, onRequireAuth }) => {
   const { id } = useParams();
   const [post, setPost] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -43,16 +43,11 @@ const PostPage = () => {
       setError(null);
       try {
         const token = localStorage.getItem('token');
-        if (!token) {
-          setError("Authentication error: token not found.");
-          setLoading(false);
-          return;
+        const headers = {};
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
         }
-        const res = await fetch(`${API_URL}/api/posts/${id}`, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-          },
-        });
+        const res = await fetch(`${API_URL}/api/posts/${id}`, { headers });
         if (!res.ok) {
           const errorData = await res.json().catch(() => ({ message: 'Post not found or server error.' }));
           throw new Error(errorData.message || `Error: ${res.status}`);
@@ -143,6 +138,8 @@ const PostPage = () => {
           currentUser={currentUser} 
           onPostUpdate={handlePostUpdate}
           onImageClick={handleImageClick}
+          isGuest={isGuest}
+          onRequireAuth={onRequireAuth}
         />
       </div>
       {isModalOpen && (
@@ -153,6 +150,8 @@ const PostPage = () => {
           currentUser={currentUser}
           onPostUpdate={handlePostUpdate}
           onDeleteComment={handleDeleteComment}
+          isGuest={isGuest}
+          onRequireAuth={onRequireAuth}
         />
       )}
     </div>

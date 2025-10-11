@@ -14,7 +14,7 @@ const isMobile = () => {
          (navigator.maxTouchPoints && navigator.maxTouchPoints > 2 && /MacIntel/.test(navigator.platform));
 };
 
-const VideoStoriesModal = ({ user, isOpen, onClose }) => {
+const VideoStoriesModal = ({ user, isOpen, onClose, isGuest = false, onRequireAuth }) => {
   const [videos, setVideos] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -99,10 +99,12 @@ const VideoStoriesModal = ({ user, isOpen, onClose }) => {
   const fetchUserVideos = async () => {
     try {
       const token = localStorage.getItem('token');
+      const headers = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
       const response = await fetch(`${API_URL}/api/posts/user/${user._id}/videos`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+        headers
       });
 
       if (response.ok) {
@@ -192,9 +194,15 @@ const VideoStoriesModal = ({ user, isOpen, onClose }) => {
 
   const handleLike = async () => {
     if (!currentVideo) return;
-    
+    const token = localStorage.getItem('token');
+    if (isGuest || !token) {
+      if (typeof onRequireAuth === 'function') {
+        onRequireAuth();
+      }
+      return;
+    }
+
     try {
-      const token = localStorage.getItem('token');
       const response = await fetch(`${API_URL}/api/likes/${currentVideo._id}/toggle`, {
         method: 'POST',
         headers: {
@@ -217,9 +225,16 @@ const VideoStoriesModal = ({ user, isOpen, onClose }) => {
     e.preventDefault();
     if (!newComment.trim() || !currentVideo || isSubmittingComment) return;
 
+    const token = localStorage.getItem('token');
+    if (isGuest || !token) {
+      if (typeof onRequireAuth === 'function') {
+        onRequireAuth();
+      }
+      return;
+    }
+
     setIsSubmittingComment(true);
     try {
-      const token = localStorage.getItem('token');
       const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
       
       const response = await fetch(`${API_URL}/api/comments`, {
@@ -574,6 +589,8 @@ const VideoStoriesModal = ({ user, isOpen, onClose }) => {
           post={currentVideo}
           isOpen={showShareModal}
           onClose={() => setShowShareModal(false)}
+          isGuest={isGuest}
+          onRequireAuth={onRequireAuth}
         />
       )}
     </>

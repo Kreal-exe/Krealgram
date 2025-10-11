@@ -34,6 +34,9 @@ const getPostThumbnail = (post) => {
 const MobileBottomNav = ({ user }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  if (!user) {
+    return null;
+  }
   return (
     <div className="mobile-bottom-nav">
       <Link to="/feed" className="nav-item">
@@ -191,7 +194,7 @@ const FollowersModal = ({ isOpen, onClose, title, users, loading, currentUser, o
               <div key={user._id || `deleted-${Math.random()}`} className="follower-item">
                 <div className="follower-content">
                   {user.username ? (
-                    <Link to={`/profile/${user.username}`} onClick={onClose} className="follower-link">
+                    <Link to={getProfilePath(user.username)} onClick={onClose} className="follower-link">
                       <img
                         src={getAvatarUrl(user.avatar)}
                         alt={user.username}
@@ -249,7 +252,7 @@ const MemoizedPostModal = React.memo(PostModal, (prevProps, nextProps) => {
   );
 });
 
-const Profile = ({ user: currentUserProp }) => {
+const Profile = ({ user: currentUserProp, isGuest = false, onRequireAuth }) => {
   const { username } = useParams();
   const [profile, setProfile] = useState(null);
   const [posts, setPosts] = useState([]);
@@ -280,6 +283,10 @@ const Profile = ({ user: currentUserProp }) => {
   });
   const [allPosts, setAllPosts] = useState([]);
   const [loadingAllPosts, setLoadingAllPosts] = useState(false);
+  const getProfilePath = (username) => {
+    if (!username) return '#';
+    return `/profile/${username}`;
+  };
 
   const handlePostClick = async (post) => {
     // Останавливаем все остальные видео на странице
@@ -466,14 +473,23 @@ const Profile = ({ user: currentUserProp }) => {
   };
 
   const openFollowersModal = async () => {
+    if (isGuest) {
+      if (typeof onRequireAuth === 'function') {
+        onRequireAuth();
+      }
+      return;
+    }
     if (!profile?.user?._id) return;
     
     setFollowersLoading(true);
     try {
+      const token = localStorage.getItem('token');
+      const headers = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
       const response = await fetch(`${API_URL}/api/users/${profile.user._id}/followers`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        }
+        headers
       });
       
       if (response.ok) {
@@ -495,14 +511,23 @@ const Profile = ({ user: currentUserProp }) => {
   };
 
   const openFollowingModal = async () => {
+    if (isGuest) {
+      if (typeof onRequireAuth === 'function') {
+        onRequireAuth();
+      }
+      return;
+    }
     if (!profile?.user?._id) return;
     
     setFollowingLoading(true);
     try {
+      const token = localStorage.getItem('token');
+      const headers = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
       const response = await fetch(`${API_URL}/api/users/${profile.user._id}/following`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        }
+        headers
       });
       
       if (response.ok) {
