@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import Feed from './components/Feed/Feed';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -23,6 +23,35 @@ import './App.css';
 
 const PublicRoute = ({ children, isAuthenticated }) => {
   return !isAuthenticated ? children : <Navigate to="/feed" />;
+};
+
+const ShareRedirectHandler = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const redirectTarget = params.get('share_redirect');
+
+    if (!redirectTarget) {
+      return;
+    }
+
+    params.delete('share_redirect');
+
+    const normalisedTarget = redirectTarget.startsWith('/')
+      ? redirectTarget
+      : `/${redirectTarget}`;
+
+    const remainingQuery = params.toString();
+    const nextLocation = remainingQuery
+      ? `${normalisedTarget}?${remainingQuery}`
+      : normalisedTarget;
+
+    navigate(nextLocation, { replace: true });
+  }, [location, navigate]);
+
+  return null;
 };
 
 const App = () => {
@@ -147,6 +176,7 @@ const App = () => {
         v7_relativeSplatPath: true
       }}
     >
+      <ShareRedirectHandler />
       <div className="app">
         <Routes>
           <Route path="/" element={

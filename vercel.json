@@ -7,12 +7,20 @@
       "config": {
         "distDir": "dist"
       }
+    },
+    {
+      "src": "api/**/*.js",
+      "use": "@vercel/node"
     }
   ],
   "routes": [
     {
       "src": "/static/(.*)",
       "dest": "/static/$1"
+    },
+    {
+      "src": "/post/(?<id>[^/]+)",
+      "dest": "/api/og/post?id=$id"
     },
     {
       "src": "/(.*)",
