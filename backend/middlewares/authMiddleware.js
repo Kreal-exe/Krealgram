@@ -3,7 +3,7 @@ const User = require('../models/userModel');
 
 // B-17: lastActive пишем не чаще раза в 5 минут на пользователя, а не на каждый запрос.
 // Пользователя грузим узким select (контроллерам нужны только _id, username, avatar).
-const LAST_ACTIVE_INTERVAL_MS = 5 * 60 * 1000;
+const LAST_ACTIVE_INTERVAL_MS = 60 * 1000; // меньше порога userStatusUpdater (5 мин), иначе активный пользователь «мигает» offline
 const USER_SELECT = '_id username avatar';
 const lastActiveWrites = new Map(); // userId -> время последней записи
 

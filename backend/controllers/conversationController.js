@@ -180,6 +180,7 @@ exports.getMessagesForConversation = async (req, res) => {
 exports.sendMessage = async (req, res) => {
   let session = null;
   // B-36: файл уже на Drive, а дальше случилась ошибка: не оставляем сироту
+  let committed = false; // после коммита сообщение сохранено — файл с Drive не удалять
   const dropUploaded = async () => {
     const fileId = req.uploadResult && req.uploadResult.public_id;
     if (!fileId) return;
@@ -299,6 +300,7 @@ exports.sendMessage = async (req, res) => {
 
     await conversation.save({ session });
     await session.commitTransaction();
+    committed = true;
 
     // Населяем данные последнего сообщения для немедленного отображения на клиенте
     const lastMessageIndex = conversation.messages.length - 1;
@@ -468,7 +470,7 @@ exports.sendMessage = async (req, res) => {
     } catch (abortError) {
       console.error('Error aborting transaction:', abortError);
     }
-    await dropUploaded();
+    if (!committed) await dropUploaded();
     res.status(500).json({ message: 'Server error while sending message.', error: safeError(error) });
   } finally {
     if (session) session.endSession();

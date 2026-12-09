@@ -19,7 +19,9 @@ const getUserListPage = async (req, res, field, okMessage, errMessage) => {
       return res.status(400).json({ message: 'Некорректный ID пользователя.' });
     }
     const page = parsePage(req.query.page);
-    const limit = parseLimit(req.query.limit, 50, 100);
+    // Без page/limit — весь список, как было (фронт страниц не листает); с параметрами — страница до 100.
+    const paged = req.query.page !== undefined || req.query.limit !== undefined;
+    const limit = paged ? parseLimit(req.query.limit, 50, 100) : 5000;
     const skip = (page - 1) * limit;
 
     const user = await User.findById(userId).select(field).lean();
