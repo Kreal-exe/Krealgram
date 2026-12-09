@@ -70,3 +70,24 @@
 - Статус: done
 - Понял так: после KG4 socket.io заработал, а комната выбиралась по `handshake.query.userId` без проверки — любой читал чужие `newMessage`. Фронт сокеты не использует (клиент удалён в KG5), поэтому сервер просто требует JWT в `handshake.auth.token`, комната — id из токена.
 - Критерий: подключение без токена или с чужим/битым токеном отклоняется (`unauthorized`); проверка — запуск сервера на подставной БД и клиент socket.io.
+
+## Эпик KG-E4 — всё, что можно, на клиенте
+
+Кирилл 09.12: «ты сделал сжатие на стороне клиента? и вообще все что можно сгрузить с бэка на клиента надо». Выбор Кирилла: превью — «Анимированное легкое но чтобы попадало в файлы гдрайв как раньше, и если легче можно перекодировать все прочие гифки в вебп и переписать путя к файлам в базе»; видео — «все что выше 100мб пусть пережимаются на клиенте».
+
+Контракт API (общий для KG10, KG11, KG12):
+- `POST /api/uploads/session` (auth), JSON `{kind: 'post'|'avatar'|'message'|'preview', name, mimeType, size}` → 200 `{uploadUrl, uploadToken, maxBytes}`; 400 — тип/вид не разрешён, 413 — size > maxBytes (100 МБ; preview 5 МБ; avatar 10 МБ). Сервер создаёт resumable-сессию Drive в нужной папке с именем `<sessionId>_<name>` и заголовком Origin запроса (CORS для браузера); uploadToken — JWT `{uid, kind, sid}` на 1 ч.
+- Браузер: `PUT uploadUrl` с телом файла и `Content-Type` → Drive отвечает JSON `{id, …}`.
+- Завершение — существующие роуты принимают JSON вместо multipart: `POST /api/posts` `{caption, media: {fileId, uploadToken}, preview?: {fileId, uploadToken}}`; `PUT /api/users/profile/avatar` `{media: {fileId, uploadToken}}`; `POST /api/conversations/:recipientId/messages` `{text, media?: {fileId, uploadToken}}`. Сервер проверяет токен (uid = текущий пользователь, kind), файл в Drive (`files.get`: имя начинается с sid, родитель — ожидаемая папка, размер ≤ maxBytes, mimeType из разрешённых), ставит `anyone/reader`, пишет `https://drive.google.com/uc?id=<id>`. Старый multipart-путь остаётся запасным.
+
+### KG10 — бэкенд: прямая загрузка в Drive
+- Статус: в работе
+- Критерий: тест без БД и без Drive (stub googleapis/fetch): сессия — 200 с uploadUrl, неверный kind → 400, size > max → 413; завершение поста с чужим uploadToken → 403, с файлом не своей сессии (имя без sid) → 403, корректное → пост с uc?id и вызван permissions.create; старый multipart-роут не сломан (test-kg2..4 PASS).
+
+### KG11 — фронт: сжатие, превью и загрузка в браузере
+- Статус: в работе
+- Критерий: фото — HEIC → JPEG, ресайз до 1600 (аватар 400), WebP или JPEG 0.85, без EXIF; видео > 100 МБ пережимается в браузере до ≤ 100 МБ (WebCodecs, запасной — ffmpeg.wasm), ≤ 100 МБ — как есть; превью видео — анимированный WebP (≈3 с, 10 к/с, ширина 300) загружается в Drive как kind=preview; загрузка напрямую в Drive с прогрессом; CreatePost, аватар, вложения сообщений идут новым путём; при ошибке нового пути — старый multipart. Сборка зелёная, тяжёлые библиотеки — динамический import.
+
+### KG12 — перекодировать старые GIF-превью в WebP
+- Статус: в работе
+- Критерий: скрипт `backend/scripts/migrate-gif-previews.js` с `--dry-run` (по умолчанию) и `--apply`: находит в posts/messages поля превью, указывающие на GIF в Drive, скачивает, ffmpeg → анимированный WebP, загружает в папку превью с `anyone/reader`, переписывает пути в БД, пишет журнал отката (JSON: _id, поле, старое, новое); старые GIF не удаляет. Запуск на проде — оркестратор после ревью: сначала dry-run, затем apply.
