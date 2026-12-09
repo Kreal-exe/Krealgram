@@ -1,30 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { getVideoPreviewThumbnail, getStaticThumbnail } from '../../utils/videoUtils';
-import { getVideoUrl, getImageUrl } from '../../utils/imageUtils';
+import { getStaticThumbnail } from '../../utils/videoUtils';
+import { getVideoUrl, getThumbUrl } from '../../utils/imageUtils';
 import videoManager from '../../utils/videoManager';
-import videoCache from '../../utils/videoCache';
 
-// Функция для определения мобильного устройства
-const isMobile = () => {
-  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
-         (navigator.maxTouchPoints && navigator.maxTouchPoints > 2 && /MacIntel/.test(navigator.platform));
-};
-
-// Функция для получения превью поста (как в профиле)
+// Превью видео-поста: только отдельная картинка/GIF. Сам ролик (поля image/imageUrl) как превью не берём (F-04).
 const getPostThumbnail = (post) => {
-  // Используем ту же логику, что и в профиле и уведомлениях
-  const urls = [
-    post.thumbnailUrl,
-    post.imageUrl,
-    post.image,
-    post.youtubeData?.thumbnailUrl,
-    post.preview,
-    post.gifPreview,
-    '/default-post-placeholder.png'
-  ].filter(Boolean);
-
-  // Используем getImageUrl как в профиле
-  return getImageUrl(urls[0]);
+  const source = post.thumbnailUrl || post.youtubeData?.thumbnailUrl || post.preview || post.gifPreview;
+  return source ? getThumbUrl(source) : '';
 };
 
 const VideoPreview = ({ post, onClick, onDoubleClick, className = '', style = {} }) => {
@@ -37,7 +19,6 @@ const VideoPreview = ({ post, onClick, onDoubleClick, className = '', style = {}
   
   // Используем ту же логику что и в профиле
   const thumbnailUrl = getPostThumbnail(post);
-  const gifUrl = getVideoPreviewThumbnail(post);
   const staticUrl = getStaticThumbnail(post);
 
   // Улучшенная обработка ошибок загрузки
@@ -107,27 +88,7 @@ const VideoPreview = ({ post, onClick, onDoubleClick, className = '', style = {}
   // Обработка загрузки видео
   const handleVideoLoaded = () => {
     setVideoLoaded(true);
-    const videoUrl = getVideoUrl(post.imageUrl || post.image);
-    if (videoCache.hasVideo(videoUrl)) {
-      console.log(`🎯 Video loaded from cache: ${videoUrl}`);
-    } else {
-      console.log(`📥 Video loaded from network: ${videoUrl}`);
-    }
   };
-
-  // Используем предзагруженное видео при создании элемента
-  useEffect(() => {
-    if (showVideo && videoRef.current) {
-      const videoUrl = getVideoUrl(post.imageUrl || post.image);
-      const preloadedVideo = videoCache.getPreloadedVideo(videoUrl);
-      
-      if (preloadedVideo && preloadedVideo.readyState >= 1) {
-        // Если есть предзагруженное видео, заменяем src
-        videoRef.current.src = preloadedVideo.src;
-        console.log(`🚀 Replaced with preloaded video: ${videoUrl}`);
-      }
-    }
-  }, [showVideo, post.imageUrl, post.image]);
 
   // Очистка при размонтировании
   useEffect(() => {
@@ -204,7 +165,8 @@ const VideoPreview = ({ post, onClick, onDoubleClick, className = '', style = {}
           x5-video-player-type="h5"
           x5-video-player-fullscreen="true"
           x5-video-orientation="portrait"
-          preload={isMobile() ? "metadata" : "auto"}
+          preload="metadata"
+          poster={thumbnailUrl || staticUrl}
           muted={false} // Звук всегда включен
           onPlay={() => {
             setIsVideoPlaying(true);
@@ -234,6 +196,8 @@ const VideoPreview = ({ post, onClick, onDoubleClick, className = '', style = {}
         <img
           src={thumbnailUrl}
           alt="Video preview"
+          loading="lazy"
+          decoding="async"
           style={{
             width: '100%',
             height: 'auto',
@@ -250,6 +214,8 @@ const VideoPreview = ({ post, onClick, onDoubleClick, className = '', style = {}
         <img
           src={staticUrl}
           alt="Video static preview"
+          loading="lazy"
+          decoding="async"
           style={{
             width: '100%',
             height: 'auto',

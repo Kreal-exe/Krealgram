@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { getAvatarUrl, getAvatarThumbnailUrl } from '../../utils/imageUtils';
-import { getImageUrl } from '../../utils/imageUtils';
+import { getImageUrl, getThumbUrl } from '../../utils/imageUtils';
+import { getPostPreviewSrc } from '../../utils/videoUtils';
 import './SharedPost.css';
 
 const SharedPost = ({ post, onPostClick }) => {
@@ -32,8 +33,8 @@ const SharedPost = ({ post, onPostClick }) => {
         '/video-placeholder.png'
       ].filter(Boolean);
       
-      finalImageUrl = getImageUrl(videoImageSources[0]);
-      finalThumbnailUrl = getImageUrl(videoImageSources[1] || videoImageSources[0]);
+      finalImageUrl = getPostPreviewSrc(post, 800);
+      finalThumbnailUrl = getPostPreviewSrc(post);
     } else {
       // Для обычных изображений
       const imageSources = [
@@ -44,8 +45,8 @@ const SharedPost = ({ post, onPostClick }) => {
         '/default-post-placeholder.png'
       ].filter(Boolean);
 
-      finalImageUrl = getImageUrl(imageSources[0]);
-      finalThumbnailUrl = getImageUrl(imageSources[1] || imageSources[0]);
+      finalImageUrl = getImageUrl(imageSources[0], 800);
+      finalThumbnailUrl = getThumbUrl(imageSources[1] || imageSources[0]);
     }
 
     setImageUrl(finalImageUrl);
@@ -70,7 +71,7 @@ const SharedPost = ({ post, onPostClick }) => {
     <div className="shared-post" onClick={handlePostClick}>
       <div className="shared-post-header">
         <Link to={`/profile/${post.author.username}`}>
-          <img 
+          <img loading="lazy" decoding="async" 
             src={getAvatarThumbnailUrl(post.author.avatar)} 
             alt={`${post.author.username}'s avatar`} 
             className="shared-post-avatar" 

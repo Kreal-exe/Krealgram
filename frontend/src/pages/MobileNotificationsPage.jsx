@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { getAvatarUrl, getAvatarThumbnailUrl } from '../utils/imageUtils';
 import { API_URL } from '../config';
 import './MobileNotificationsPage.css'; // Стили для этой страницы
-import { getImageUrl } from '../utils/imageUtils';
+import { getPostPreviewSrc } from '../utils/videoUtils';
 
 // Утилита для форматирования времени (та же, что и в NotificationsPanel)
 const timeAgo = (date) => {
@@ -24,13 +24,7 @@ const timeAgo = (date) => {
 
 // Логика получения превью (точно как в десктопных уведомлениях)
 const getPostPreviewUrl = (post) => {
-  // Приоритет для превью, затем для основного изображения
-  const imageUrl = post.thumbnailUrl || post.image;
-  if (imageUrl) {
-    return getImageUrl(imageUrl);
-  }
-  // Заглушка по умолчанию
-  return '/default-post-placeholder.png';
+  return getPostPreviewSrc(post);
 };
 
 // Компонент элемента уведомления (тот же, что и в NotificationsPanel)
@@ -134,7 +128,7 @@ const NotificationItem = ({ notification, onItemClick, onDelete, onMarkAsRead })
     >
       <div className={`notification-item-mobile ${!notification.read ? 'unread' : ''}`}>
         <Link to={`/profile/${sender.username}`} className="notification-avatar-link-mobile" onClick={(e) => { e.stopPropagation(); if (!notification.read) markAsRead(notification._id); navigate(`/profile/${sender.username}`); }}>
-          <img 
+          <img loading="lazy" decoding="async" 
             src={getAvatarThumbnailUrl(sender.avatar)} 
             alt={sender.username} 
             className="notification-avatar-mobile"
@@ -150,7 +144,7 @@ const NotificationItem = ({ notification, onItemClick, onDelete, onMarkAsRead })
         </div>
         {post && (type === 'like' || type === 'comment') && (
   <Link to={linkTo} onClick={(e) => { e.stopPropagation(); if (!notification.read) markAsRead(notification._id); navigate(linkTo); }}>
-    <img 
+    <img loading="lazy" decoding="async" 
       src={getPostPreviewUrl(post)} 
       alt="Post thumbnail" 
       className="notification-post-image-mobile"
@@ -194,7 +188,7 @@ const MobileBottomNav = ({ user }) => {
         </svg>
       </Link>
       <Link to={`/profile/${user?.username}`} className="nav-item">
-        <img 
+        <img loading="lazy" decoding="async" 
           src={getAvatarUrl(user?.avatar)} 
           alt="Profile" 
           className="nav-avatar"

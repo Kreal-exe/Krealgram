@@ -564,7 +564,7 @@ const PostModal = ({
           <div className="post-header">
             <div className="author-details-wrapper"> {/* Новый контейнер для аватара и имени */}
               <Link to={getProfilePath(postAuthor?.username)} onClick={handleCaptionUsernameClick}>
-                <img
+                <img loading="lazy" decoding="async"
                   src={getAvatarThumbnailUrl(postAuthor?.avatar)}
                   alt={postAuthor?.username}
                   className="author-avatar"
@@ -702,7 +702,7 @@ const PostModal = ({
                           <div className="comment-avatar-container">
                             {comment.user ? (
                               <Link to={getProfilePath(comment.user.username)} onClick={() => handleCommentUsernameClick(comment.user.username)}>
-                                <img
+                                <img loading="lazy" decoding="async"
                                   src={getAvatarThumbnailUrl(comment.user.avatar)}
                                   alt={comment.user.username}
                                   className="comment-avatar"

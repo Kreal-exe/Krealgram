@@ -85,7 +85,7 @@ const LikesModal = ({ isOpen, onClose, postId }) => {
                     className="likes-tooltip-user"
                     onClick={() => like.user && handleUserClick(like.user.username)}
                   >
-                    <img 
+                    <img loading="lazy" decoding="async" 
                       src={like.user ? getAvatarThumbnailUrl(like.user.avatar) : '/default-avatar.png'} 
                       alt={like.user ? like.user.username : 'Deleted User'}
                       className="likes-tooltip-avatar"

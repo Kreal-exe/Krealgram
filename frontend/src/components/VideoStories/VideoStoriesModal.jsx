@@ -4,7 +4,6 @@ import { getImageUrl, getVideoUrl } from '../../utils/imageUtils';
 import { getMediaThumbnail } from '../../utils/videoUtils';
 import videoManager from '../../utils/videoManager';
 import ShareModal from '../Post/ShareModal';
-import VideoStoriesPreloader from './VideoStoriesPreloader';
 import { API_URL } from '../../config';
 import './VideoStoriesModal.css';
 
@@ -422,7 +421,6 @@ const VideoStoriesModal = ({ user, isOpen, onClose, isGuest = false, onRequireAu
 
   return (
     <>
-      <VideoStoriesPreloader videos={videos} currentIndex={currentIndex} />
       <div 
         className="video-stories-modal-overlay"
         onClick={handleClose}
@@ -455,7 +453,7 @@ const VideoStoriesModal = ({ user, isOpen, onClose, isGuest = false, onRequireAu
 
           <div className="stories-header">
             <a href={`/profile/${user.username}`} className="stories-avatar-link" tabIndex={-1} style={{display: 'flex', alignItems: 'center', textDecoration: 'none'}}>
-              <img
+              <img loading="lazy" decoding="async"
                 src={getAvatarThumbnailUrl(user.avatar)}
                 alt={user.username}
                 className="stories-avatar"

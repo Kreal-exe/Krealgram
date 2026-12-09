@@ -63,7 +63,7 @@ const Search = () => {
             to={`/profile/${user.username}`}
             className="user-result"
           >
-            <img 
+            <img loading="lazy" decoding="async" 
               src={getAvatarThumbnailUrl(user.avatar)}
               alt={user.username}
               className="user-avatar"

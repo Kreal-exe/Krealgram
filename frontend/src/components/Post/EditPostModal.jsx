@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { getImageUrl } from '../../utils/imageUtils'; // Импортируем getImageUrl
+import { getPostPreviewSrc } from '../../utils/videoUtils';
 import './EditPostModal.css';
 
 const EditPostModal = ({ isOpen, onClose, post, onSave }) => {
@@ -11,8 +11,7 @@ const EditPostModal = ({ isOpen, onClose, post, onSave }) => {
     if (post) {
       setCaption(post.caption || '');
       // Устанавливаем превью при открытии модального окна, используя getImageUrl
-      const thumbnailUrl = post.thumbnailUrl || post.image;
-      setPreviewSrc(getImageUrl(thumbnailUrl));
+      setPreviewSrc(getPostPreviewSrc(post));
     }
   }, [post, isOpen]);
 
@@ -55,7 +54,7 @@ const EditPostModal = ({ isOpen, onClose, post, onSave }) => {
         <div className="edit-post-modal-body">
           <div className="edit-post-preview">
             <div className="edit-post-image-wrapper">
-              <img 
+              <img loading="lazy" decoding="async" 
                 src={previewSrc} 
                 alt="Post preview" 
                 className="edit-post-image"

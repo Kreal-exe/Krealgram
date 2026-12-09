@@ -78,7 +78,7 @@ export const forceRefreshAllAvatars = () => {
     }
     
     // Принудительно перезагружаем все аватары на странице
-    const avatarImages = document.querySelectorAll('img[src*="avatar"], img[src*="proxy-drive"]');
+    const avatarImages = document.querySelectorAll('img[src*="avatar"]');
     avatarImages.forEach(img => {
       const currentSrc = img.src;
       if (currentSrc && !currentSrc.includes('default-avatar.png')) {

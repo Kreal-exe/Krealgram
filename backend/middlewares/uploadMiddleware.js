@@ -143,11 +143,10 @@ const uploadToGoogleDrive = async (req, res, next) => {
             thumbnailUrl = thumbnailResult.secure_url;
           } catch (thumbnailError) {
             console.error('[THUMBNAIL_ERROR] Не удалось создать превью:', thumbnailError);
-            // Fallback для HEIC/HEIF: используем прокси превью с бэкенда
+            // Fallback для HEIC/HEIF: превью = сам файл на Drive (CDN Google отдаёт jpeg по fileId)
             if (fileMimetype === 'image/heic' || fileMimetype === 'image/heif') {
-              const baseUrl = `${req.protocol}://${req.get('host')}`;
-              thumbnailUrl = `${baseUrl}/api/proxy-drive/${result.fileId}?type=thumbnail`;
-              console.log('[THUMBNAIL_FALLBACK] Используем прокси превью для HEIC/HEIF:', thumbnailUrl);
+              thumbnailUrl = `https://drive.google.com/uc?id=${result.fileId}`;
+              console.log('[THUMBNAIL_FALLBACK] Превью HEIC/HEIF = исходный файл на Drive:', thumbnailUrl);
             }
           }
         }

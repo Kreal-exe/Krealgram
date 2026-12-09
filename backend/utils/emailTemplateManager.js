@@ -236,25 +236,20 @@ class EmailTemplateManager {
   }
 
   /**
-   * Получает URL изображения для email (проксирует через наш сервер)
+   * Получает URL изображения для email: прямая ссылка на CDN Google, без прокси через бэкенд
    * @param {string} originalUrl - оригинальный URL
-   * @returns {string} проксированный URL
+   * @returns {string} URL картинки
    */
   getProxiedImageUrl(originalUrl) {
     if (!originalUrl) return '';
-    
-    // Если это уже наш прокси URL, возвращаем как есть
-    if (originalUrl.includes('/api/proxy-drive/')) {
-      return originalUrl;
-    }
 
-    // Если это Google Drive URL, проксируем через наш сервер
-    if (originalUrl.includes('drive.google.com')) {
-      const fileId = this.extractGoogleDriveId(originalUrl);
+    // Drive-файл или старый прокси-URL -> lh3 напрямую
+    if (originalUrl.includes('drive.google.com') || originalUrl.includes('/api/proxy-drive/')) {
+      const fileId = originalUrl.includes('/api/proxy-drive/')
+        ? (originalUrl.match(/\/api\/proxy-drive\/([a-zA-Z0-9_-]{20,64})/) || [])[1]
+        : this.extractGoogleDriveId(originalUrl);
       if (fileId) {
-        const backendUrl = 'https://krealgram-backend.onrender.com';
-        console.log(`📧 Proxying image: ${originalUrl} -> ${backendUrl}/api/proxy-drive/${fileId}?type=image`);
-        return `${backendUrl}/api/proxy-drive/${fileId}?type=image`;
+        return `https://lh3.googleusercontent.com/d/${fileId}=w600`;
       }
     }
 

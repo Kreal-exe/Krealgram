@@ -13,7 +13,7 @@ import SharedPost from './SharedPost';
 import './Messages.css';
 import '../Post/ShareModal.css';
 import { API_URL } from '../../config';
-import { getMediaThumbnail, extractYouTubeId, createYouTubeData } from '../../utils/videoUtils';
+import { getMediaThumbnail, getPostPreviewSrc, extractYouTubeId, createYouTubeData } from '../../utils/videoUtils';
 import axios from 'axios';
 
 // Функция для сжатия изображений (упрощенная версия как в CreatePost)
@@ -141,17 +141,7 @@ const PostPreview = ({ post }) => {
 
   const getThumbnailSrc = React.useMemo(() => {
     // Используем точно такую же логику как в уведомлениях
-    const urls = [
-      post.gifPreview, // ПРИОРИТЕТ 1: GIF превью для видео
-      post.preview,    // ПРИОРИТЕТ 2: Обычное превью
-      post.thumbnailUrl,
-      post.youtubeData?.thumbnailUrl, // ПРИОРИТЕТ 3: YouTube превью
-      post.imageUrl,
-      post.image,
-      '/default-post-placeholder.png'
-    ].filter(Boolean);
-
-    return getImageUrl(urls[0]);
+    return getPostPreviewSrc(post);
   }, [post]);
 
   const handleImageError = (e) => {
@@ -906,7 +896,7 @@ const Messages = ({ currentUser }) => {
           }
           // Используем thumbnailUrl если есть
           if (message.media.thumbnailUrl) {
-            return getImageUrl(message.media.thumbnailUrl);
+            return getImageUrl(message.media.thumbnailUrl, 400);
           }
           // Fallback на placeholder
           return '/video-placeholder.png';
@@ -914,7 +904,7 @@ const Messages = ({ currentUser }) => {
 
         return (
           <div className="message-video-preview" style={{ position: 'relative', display: 'inline-block' }}>
-            <img 
+            <img loading="lazy" decoding="async" 
               src={posterUrl} 
               alt="Video preview" 
               style={{ 
@@ -969,7 +959,7 @@ const Messages = ({ currentUser }) => {
         };
 
         return (
-          <img 
+          <img loading="lazy" decoding="async" 
             src={processedUrl} 
             alt="Медиа в сообщении" 
             onClick={() => openImageModal(processedUrl, 'image')}
@@ -1020,7 +1010,7 @@ const Messages = ({ currentUser }) => {
                 onClick={() => selectConversation(conv)}
               >
                 <div className="conversation-content"> 
-                  <img 
+                  <img loading="lazy" decoding="async" 
                     src={conv.participant?.avatar ? getAvatarThumbnailUrl(conv.participant.avatar) : '/default-avatar.png'}
                     alt={conv.participant?.username || 'User'}
                     className={`conversation-avatar ${!conv.participant?.username ? 'deleted-user-avatar' : ''}`}
@@ -1096,7 +1086,7 @@ const Messages = ({ currentUser }) => {
                   flex: 1 
                 }}
               >
-                <img 
+                <img loading="lazy" decoding="async" 
                   src={selectedConversation.participant?.avatar ? getAvatarThumbnailUrl(selectedConversation.participant.avatar) : '/default-avatar.png'} 
                   alt={selectedConversation.participant?.username}
                   className={`chat-avatar ${!selectedConversation.participant?.username ? 'deleted-user-avatar' : ''}`}
@@ -1140,7 +1130,7 @@ const Messages = ({ currentUser }) => {
                   className={`message ${message.sender?._id === currentUser?._id ? 'sent' : 'received'}`}
                 >
                   {message.sender?._id !== currentUser?._id && (
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={message.sender?.avatar ? getAvatarThumbnailUrl(message.sender.avatar) : '/default-avatar.png'}
                       alt={message.sender?.username || 'User'}
                       className="message-avatar"
@@ -1231,6 +1221,7 @@ const Messages = ({ currentUser }) => {
                           <video 
                             src={getVideoUrl(message.media.url)} 
                             controls
+                            preload="metadata"
                             poster={(() => {
                               // Создаем превью для Cloudinary видео
                               if (message.media.url && message.media.url.includes('cloudinary.com')) {
@@ -1239,7 +1230,7 @@ const Messages = ({ currentUser }) => {
                                   '/video/upload/w_400,c_limit,f_jpg,so_0,q_auto/'
                                 );
                               }
-                              return null;
+                              return message.media.thumbnailUrl ? getImageUrl(message.media.thumbnailUrl, 400) : undefined;
                             })()}
                             style={{ 
                               maxWidth: '400px', 
@@ -1267,6 +1258,7 @@ const Messages = ({ currentUser }) => {
                     src={imagePreview} 
                     className="image-preview-thumb" 
                     controls
+                    preload="metadata"
                     poster={(() => {
                       // Создаем превью для Cloudinary видео
                       if (imagePreview && imagePreview.includes('cloudinary.com')) {
@@ -1279,7 +1271,7 @@ const Messages = ({ currentUser }) => {
                     })()}
                   />
                 ) : (
-                  <img src={imagePreview} alt="Preview" className="image-preview-thumb" />
+                  <img loading="lazy" decoding="async" src={imagePreview} alt="Preview" className="image-preview-thumb" />
                 )}
                 <button onClick={clearImageToSend} className="remove-image-btn" title="Remove media">
                   &times;
@@ -1403,7 +1395,7 @@ const Messages = ({ currentUser }) => {
                       className="user-result"
                       onClick={() => sharedPost ? sendPostToUser(user) : startConversation(user)}
                     >
-                      <img 
+                      <img loading="lazy" decoding="async" 
                         src={user.avatar ? getAvatarThumbnailUrl(user.avatar) : '/default-avatar.png'}
                         alt={user.username || 'User'}
                         className="user-avatar"
@@ -1430,7 +1422,7 @@ const Messages = ({ currentUser }) => {
                   className="user-result"
                   onClick={() => sharedPost ? sendPostToUser(user) : startConversation(user)}
                 >
-                  <img 
+                  <img loading="lazy" decoding="async" 
                     src={user.avatar ? getAvatarThumbnailUrl(user.avatar) : '/default-avatar.png'} 
                     alt={user.username || 'User'}
                     className="user-avatar"

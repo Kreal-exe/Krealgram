@@ -114,7 +114,7 @@ const VideoStories = ({ isGuest = false, onRequireAuth }) => {
                 onClick={() => handleUserClick(user)}
               >
                 <div className="video-story-avatar-container">
-                  <img 
+                  <img loading="lazy" decoding="async" 
                     src={getAvatarThumbnailUrl(user.avatar)} 
                     alt={user.username}
                     className={`video-story-avatar ${isViewed ? 'viewed' : ''}`}

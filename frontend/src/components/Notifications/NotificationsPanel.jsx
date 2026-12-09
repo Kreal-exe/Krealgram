@@ -2,10 +2,9 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import './NotificationsPanel.css';
 import { getAvatarUrl, getAvatarThumbnailUrl } from '../../utils/imageUtils';
-import { getMediaThumbnail } from '../../utils/videoUtils';
+import { getPostPreviewSrc } from '../../utils/videoUtils';
 import { API_URL } from '../../config';
 import axios from 'axios';
-import { getImageUrl } from '../../utils/imageUtils';
 
 const timeAgo = (date) => {
   const seconds = Math.floor((new Date() - new Date(date)) / 1000);
@@ -127,15 +126,7 @@ const NotificationItem = ({ notification, onClose, onDelete, onMarkAsRead }) => 
       content = 'New notification.';
   }
 
-  const getThumbnailSrc = React.useMemo(() => {
-    // Приоритет для превью, затем для основного изображения
-    const imageUrl = notification.post.thumbnailUrl || notification.post.image;
-    if (imageUrl) {
-      return getImageUrl(imageUrl);
-    }
-    // Заглушка по умолчанию
-    return '/default-post-placeholder.png';
-  }, [notification.post]);
+  const getThumbnailSrc = React.useMemo(() => getPostPreviewSrc(notification.post), [notification.post]);
 
   return (
     <div 
@@ -144,7 +135,7 @@ const NotificationItem = ({ notification, onClose, onDelete, onMarkAsRead }) => 
     >
       <div className={`notification-item ${!notification.read ? 'unread' : ''}`}>
         <Link to={`/profile/${sender.username}`} className="notification-avatar-link" onClick={(e) => { e.stopPropagation(); if (!notification.read) markAsRead(notification._id); onClose(); navigate(`/profile/${sender.username}`); }}>
-          <img 
+          <img loading="lazy" decoding="async" 
             src={getAvatarThumbnailUrl(notification.sender?.avatar)}
             alt={notification.sender?.username}
             className="notification-avatar"
@@ -173,19 +164,7 @@ const NotificationItem = ({ notification, onClose, onDelete, onMarkAsRead }) => 
 
 // New component for post preview
 const PostPreview = ({ post }) => {
-  const getThumbnailSrc = React.useMemo(() => {
-    const urls = [
-      post.thumbnailUrl,
-      post.imageUrl,
-      post.image,
-      post.youtubeData?.thumbnailUrl,
-      post.preview,
-      post.gifPreview,
-      '/default-post-placeholder.png'
-    ].filter(Boolean);
-
-    return getImageUrl(urls[0]);
-  }, [post]);
+  const getThumbnailSrc = React.useMemo(() => getPostPreviewSrc(post), [post]);
 
   const handleImageError = (e) => {
     e.target.onerror = null; // Предотвращаем бесконечный цикл ошибок

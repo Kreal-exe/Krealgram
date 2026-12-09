@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { getAvatarUrl, getAvatarThumbnailUrl, getImageUrl } from '../utils/imageUtils';
+import { getAvatarUrl, getAvatarThumbnailUrl } from '../utils/imageUtils';
+import { getPostPreviewSrc } from '../utils/videoUtils';
 import { getRecentUsers, addRecentUser } from '../utils/recentUsers';
 import { API_URL } from '../config';
 import './SearchPage.css';
@@ -37,21 +38,7 @@ const SearchPage = () => {
             avatarUrl: getAvatarUrl(user.avatar)
           }));
         const processedPosts = (data.posts || []).map(post => {
-          const previewCandidates = [
-            post.thumbnailUrl,
-            post.imageUrl,
-            post.image,
-            post.preview,
-            post.gifPreview,
-            post.youtubeData?.thumbnailUrl,
-            post.youtubeData?.preview
-          ].filter(Boolean);
-
-          const rawPreview = previewCandidates.length > 0
-            ? previewCandidates.find(Boolean)
-            : '/default-post-placeholder.png';
-
-          const previewImage = getImageUrl(rawPreview) || rawPreview || '/default-post-placeholder.png';
+          const previewImage = getPostPreviewSrc(post);
 
           return {
             ...post,
@@ -163,7 +150,7 @@ const SearchPage = () => {
                       className="search-result"
                       onClick={() => handleUserClick(user)}
                     >
-                      <img 
+                      <img loading="lazy" decoding="async" 
                         src={getAvatarThumbnailUrl(user.avatar)}
                         alt={user.username}
                         className="search-result-avatar"
@@ -191,7 +178,7 @@ const SearchPage = () => {
                       className="search-post-card"
                     >
                       <div className="search-post-thumbnail">
-                        <img
+                        <img loading="lazy" decoding="async"
                           src={post.previewImage}
                           alt={post.caption || 'Post preview'}
                           onError={(e) => {
@@ -203,7 +190,7 @@ const SearchPage = () => {
                       <div className="search-post-info">
                         {post.author && (
                           <div className="search-post-author">
-                            <img
+                            <img loading="lazy" decoding="async"
                               src={getAvatarThumbnailUrl(post.author.avatar)}
                               alt={post.author.username}
                               onError={(e) => {
@@ -235,7 +222,7 @@ const SearchPage = () => {
                   className="search-result"
                   onClick={() => handleUserClick(user)}
                 >
-                  <img 
+                  <img loading="lazy" decoding="async" 
                     src={getAvatarThumbnailUrl(user.avatar)}
                     alt={user.username} 
                     className="search-result-avatar"

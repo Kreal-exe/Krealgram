@@ -247,7 +247,7 @@ const EditProfile = ({ user, setUser }) => {
         {error && <div className="edit-profile-error">{error}</div>}
         <form onSubmit={handleSubmit} className="edit-profile-form">
           <div className="avatar-upload">
-            <img 
+            <img loading="lazy" decoding="async" 
               src={avatarPreview} 
               alt="Avatar preview"
               onError={(e) => {
