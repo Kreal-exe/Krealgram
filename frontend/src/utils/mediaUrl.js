@@ -69,13 +69,12 @@ export const imageFallbackSrc = (value) => {
 export const handleImageError = (event, value, placeholder = '') => {
   const img = event.currentTarget || event.target;
   if (!img) return;
-  if (!img.dataset.mediaRetry) {
-    img.dataset.mediaRetry = '1';
-    const fallback = imageFallbackSrc(value);
-    if (fallback && img.src !== fallback) {
-      img.src = fallback;
-      return;
-    }
+  const fallback = imageFallbackSrc(value);
+  // Флаг хранит адрес, на который уже уходили: при смене src на другой пост повтор снова доступен
+  if (fallback && img.src !== fallback && img.dataset.mediaRetry !== fallback) {
+    img.dataset.mediaRetry = fallback;
+    img.src = fallback;
+    return;
   }
   if (placeholder && !img.src.endsWith(placeholder)) img.src = placeholder;
 };

@@ -139,10 +139,7 @@ const EditProfile = ({ user, setUser }) => {
 
       // Обработка аватара
       if (avatarFile) {
-        console.log('Uploading avatar file:', {
-          type: 'base64',
-          size: avatarFile.length
-        });
+        
         
         const uploadedAvatar = await uploadAvatar(avatarFile);
         
@@ -150,7 +147,7 @@ const EditProfile = ({ user, setUser }) => {
           updatedUser.avatar = uploadedAvatar.avatar;
         }
       } else if (markAvatarForRemoval && initialAvatarUrl) {
-        console.log('Removing avatar');
+        
         updatedUser.removeAvatar = 'true';
       }
 
@@ -166,9 +163,9 @@ const EditProfile = ({ user, setUser }) => {
         body: JSON.stringify(updatedUser)
       });
 
-      console.log('Response status:', response.status);
+      
       const responseText = await response.text();
-      console.log('Raw response:', responseText);
+      
 
       if (!response.ok) {
         let errorData;

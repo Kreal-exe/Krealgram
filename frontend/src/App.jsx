@@ -1,25 +1,40 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import Feed from './components/Feed/Feed';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import ForgotPassword from './pages/ForgotPassword';
-import ResetPassword from './pages/ResetPassword';
-import VerifyEmail from './pages/VerifyEmail';
-import NotFound from './pages/NotFound';
-import SearchPage from './pages/SearchPage';
-import CreatePost from './components/CreatePost/CreatePost';
-import Profile from './components/User/Profile';
-import EditProfile from './components/User/EditProfile';
-import Messages from './components/Messages/Messages';
 import Sidebar from './components/Sidebar/Sidebar';
 import MobileNavigation from './components/Navigation/MobileNavigation';
-import PostPage from './components/Post/PostPage';
-import MobileNotificationsPage from './pages/MobileNotificationsPage';
 import GuestPageShell from './components/Guest/GuestPageShell';
 import { API_URL, LOCAL_URL, REMOTE_URL, checkAndSetApiUrl } from './config';
-import { initializeAvatarCache, checkProxyStatus } from './utils/imageUtils';
+import { checkProxyStatus } from './utils/imageUtils';
 import './App.css';
+
+// Маршруты грузятся по требованию: гость в ленте не скачивает чат, создание поста и профиль
+const Login = lazy(() => import('./pages/Login'));
+const Register = lazy(() => import('./pages/Register'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
+const NotFound = lazy(() => import('./pages/NotFound'));
+const SearchPage = lazy(() => import('./pages/SearchPage'));
+const CreatePost = lazy(() => import('./components/CreatePost/CreatePost'));
+const Profile = lazy(() => import('./components/User/Profile'));
+const EditProfile = lazy(() => import('./components/User/EditProfile'));
+const Messages = lazy(() => import('./components/Messages/Messages'));
+const PostPage = lazy(() => import('./components/Post/PostPage'));
+const MobileNotificationsPage = lazy(() => import('./pages/MobileNotificationsPage'));
+
+const RouteFallback = () => (
+  <div style={{
+    display: 'flex',
+    justifyContent: 'center',
+    alignItems: 'center',
+    minHeight: '50vh',
+    fontSize: '18px',
+    color: '#8e8e8e'
+  }}>
+    Loading...
+  </div>
+);
 
 const PublicRoute = ({ children, isAuthenticated }) => {
   return !isAuthenticated ? children : <Navigate to="/feed" />;
@@ -42,6 +57,12 @@ const ShareRedirectHandler = () => {
     const normalisedTarget = redirectTarget.startsWith('/')
       ? redirectTarget
       : `/${redirectTarget}`;
+
+    // Только внутренний путь: '//host' и '/\\host' браузер трактует как чужой адрес
+    if (!/^\/(?![/\\])/.test(normalisedTarget)) {
+      navigate('/feed', { replace: true });
+      return;
+    }
 
     const remainingQuery = params.toString();
     const nextLocation = remainingQuery
@@ -132,7 +153,6 @@ const App = () => {
             // Проверяем состояние прокси и инициализируем кэш аватаров
             setTimeout(async () => {
               await checkProxyStatus();
-              // initializeAvatarCache();
             }, 1000);
           })
           .catch(error => {
@@ -178,6 +198,7 @@ const App = () => {
     >
       <ShareRedirectHandler />
       <div className="app">
+        <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/" element={
             <PublicRoute isAuthenticated={isAuthenticated}>
@@ -206,6 +227,7 @@ const App = () => {
               <div className="main-layout">
                 <Sidebar user={user} onLogout={handleLogout} unreadCount={unreadCount} setUnreadCount={setUnreadCount} />
                 <main className="main-content main-content-with-sidebar">
+                  <Suspense fallback={<RouteFallback />}>
                   <Routes>
                     <Route path="feed" element={<Feed user={user} />} />
                     <Route path="search" element={<SearchPage />} />
@@ -213,10 +235,11 @@ const App = () => {
                     <Route path="profile/:username" element={<Profile user={user} />} />
                     <Route path="edit-profile" element={<EditProfile user={user} setUser={setUser} />} />
                     <Route path="create-post" element={<CreatePost />} />
-                    <Route path="post/:id" element={<PostPage />} />
+                    <Route path="post/:id" element={<PostPage currentUser={user} />} />
                     <Route path="notifications_mobile" element={<MobileNotificationsPage setUnreadCountGlobal={setUnreadCount} />} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
+                  </Suspense>
                 </main>
                 <MobileNavigation user={user} onLogout={handleLogout} unreadCount={unreadCount} />
               </div>
@@ -226,6 +249,7 @@ const App = () => {
                 setUser={setUser}
                 fetchUnreadCount={fetchUnreadCount}
                 renderContent={({ openAuthModal }) => (
+                  <Suspense fallback={<RouteFallback />}>
                   <Routes>
                     <Route path="feed" element={<Feed user={null} isGuest={true} onRequireAuth={openAuthModal} />} />
                     <Route path="search" element={<SearchPage />} />
@@ -233,12 +257,14 @@ const App = () => {
                     <Route path="post/:id" element={<PostPage isGuest={true} onRequireAuth={openAuthModal} />} />
                     <Route path="*" element={<Navigate to="/feed" replace />} />
                   </Routes>
+                  </Suspense>
                 )}
               />
             )
           } />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
       </div>
     </Router>
   );

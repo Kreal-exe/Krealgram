@@ -1,8 +1,7 @@
 import { resolveMediaUrl } from './mediaUrlResolver';
-import { IMAGE_WIDTHS, imageFallbackSrc } from './mediaUrl';
+import { IMAGE_WIDTHS, handleImageError } from './mediaUrl';
 import axios from 'axios';
 import { API_URL } from '../config';
-import heic2any from 'heic2any';
 
 const isImageFile = (file) => {
   return file && file.type.startsWith('image/');
@@ -29,7 +28,7 @@ export const compressAvatar = async (file) => {
       throw new Error('Файл не является изображением.');
     }
 
-    console.log('🔧 Starting avatar compression for:', file.name, 'Size:', file.size, 'Type:', file.type);
+    
 
     // Проверяем, является ли файл HDR (HEIC/HEIF)
     const isHDR = file.type === 'image/heic' || file.type === 'image/heif' || 
@@ -41,10 +40,10 @@ export const compressAvatar = async (file) => {
     let processedFile = file;
     
     if (isHDR) {
-      console.log('🎨 HDR/HEIF file detected, preserving high quality for avatar');
+      
       try {
         // Для HDR изображений используем более высокое качество конвертации
-        const convertedBlob = await heic2any({
+        const convertedBlob = await (await import('heic2any')).default({
           blob: file,
           toType: 'image/jpeg',
           quality: 0.95 // Высокое качество для HDR
@@ -55,11 +54,7 @@ export const compressAvatar = async (file) => {
           lastModified: Date.now()
         });
         
-        console.log('🎨 HDR/HEIF converted to high-quality JPEG for avatar:', {
-          originalSize: file.size,
-          convertedSize: processedFile.size,
-          quality: '95%'
-        });
+        
       } catch (conversionError) {
         console.warn('⚠️ HDR/HEIF conversion failed for avatar, using original file:', conversionError);
         processedFile = file;
@@ -92,7 +87,7 @@ export const compressAvatar = async (file) => {
         canvas.width = width;
         canvas.height = height;
 
-        console.log('🔧 Avatar canvas dimensions:', width, 'x', height);
+        
 
         // Рисуем изображение на canvas с правильной ориентацией
         ctx.drawImage(img, 0, 0, width, height);
@@ -104,13 +99,7 @@ export const compressAvatar = async (file) => {
               type: 'image/jpeg',
               lastModified: Date.now()
             });
-            console.log('🔧 Avatar compression result:', {
-              originalSize: file.size,
-              compressedSize: compressedFile.size,
-              compressionRatio: (compressedFile.size / file.size * 100).toFixed(1) + '%',
-              targetAchieved: compressedFile.size <= 3.4 * 1024 * 1024 ? '✅' : '❌',
-              sizeMB: (compressedFile.size / (1024 * 1024)).toFixed(2) + ' MB'
-            });
+            
             resolve(compressedFile);
           } else {
             reject(new Error('Failed to compress avatar'));
@@ -197,49 +186,12 @@ export const getVideoUrl = (videoPath, options = {}) => {
   return resolveMediaUrl(videoPath, 'video');
 };
 
-// Функция для принудительного обновления кэша аватаров
-export const refreshAvatarCache = () => {
-  // Очищаем кэш изображений в браузере
-  if ('caches' in window) {
-    caches.keys().then(cacheNames => {
-      cacheNames.forEach(cacheName => {
-        if (cacheName.includes('image') || cacheName.includes('avatar')) {
-          caches.delete(cacheName);
-        }
-      });
-    });
-  }
-  
-  // Принудительно перезагружаем изображения на странице
-  const avatarImages = document.querySelectorAll('img[src*="avatar"]');
-  avatarImages.forEach(img => {
-    const currentSrc = img.src;
-    if (currentSrc && !currentSrc.includes('default-avatar.png')) {
-      const separator = currentSrc.includes('?') ? '&' : '?';
-      img.src = `${currentSrc}${separator}t=${Date.now()}`;
-    }
-  });
-};
-
 // Аватар не загрузился: один повтор через Worker (если задан VITE_MEDIA_URL), без кэш-бастера
 export const refreshAvatarOnError = (imgElement, avatarPath) => {
   if (!imgElement || !avatarPath || avatarPath.includes('default-avatar.png')) {
     return;
   }
-  if (imgElement.dataset.mediaRetry) return;
-  imgElement.dataset.mediaRetry = '1';
-  const fallback = imageFallbackSrc(avatarPath);
-  if (fallback && imgElement.src !== fallback) imgElement.src = fallback;
-};
-
-// Упрощенная функция для получения URL аватара с кэш-бастером только при необходимости
-export const getAvatarUrlWithCacheBuster = (avatarPath, forceRefresh = false) => {
-  const baseUrl = getAvatarThumbnailUrl(avatarPath);
-  if (baseUrl && !baseUrl.includes('default-avatar.png') && forceRefresh) {
-    const separator = baseUrl.includes('?') ? '&' : '?';
-    return `${baseUrl}${separator}t=${Date.now()}`;
-  }
-  return baseUrl;
+  handleImageError({ target: imgElement }, avatarPath, '/default-avatar.png');
 };
 
 // Функция для проверки состояния прокси (всегда возвращает true, так как прокси должен работать всегда)
@@ -247,121 +199,4 @@ export const checkProxyStatus = async () => {
   // Всегда считаем, что прокси работает
   localStorage.removeItem('proxyBroken');
   return true;
-};
-
-// Глобальная функция для обновления кэша аватаров по всему сайту
-export const refreshAllAvatarCaches = async () => {
-  try {
-    console.log('🔄 Starting global avatar cache refresh...');
-    
-    // 1. Очищаем кэш браузера
-    if ('caches' in window) {
-      const cacheNames = await caches.keys();
-      for (const cacheName of cacheNames) {
-        if (cacheName.includes('image') || cacheName.includes('avatar')) {
-          await caches.delete(cacheName);
-          console.log(`🗑️ Deleted cache: ${cacheName}`);
-        }
-      }
-    }
-    
-    // 2. Обновляем данные пользователя в localStorage
-    try {
-      const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
-      if (storedUser._id) {
-        const token = localStorage.getItem('token');
-        const response = await fetch(`${API_URL}/api/users/profile/${storedUser._id}`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        
-        if (response.ok) {
-          const userData = await response.json();
-          localStorage.setItem('user', JSON.stringify(userData.user));
-          console.log('✅ Updated current user data in localStorage');
-        }
-      }
-    } catch (error) {
-      console.error('❌ Error updating current user data:', error);
-    }
-    
-    // 3. Обновляем недавних пользователей
-    try {
-      const { getRecentUsers, addRecentUser } = await import('./recentUsers');
-      const recent = getRecentUsers();
-      
-      if (recent.length > 0) {
-        const token = localStorage.getItem('token');
-        const updatedUsers = [];
-        
-        for (const user of recent) {
-          try {
-            const response = await fetch(`${API_URL}/api/users/profile/${user._id}`, {
-              headers: { 'Authorization': `Bearer ${token}` }
-            });
-            
-            if (response.ok) {
-              const data = await response.json();
-              updatedUsers.push(data.user);
-            }
-          } catch (error) {
-            console.warn(`⚠️ Could not update user ${user._id}:`, error);
-            updatedUsers.push(user);
-          }
-        }
-        
-        if (updatedUsers.length > 0) {
-          localStorage.setItem('recentUsers', JSON.stringify(updatedUsers));
-          console.log(`✅ Updated ${updatedUsers.length} recent users`);
-        }
-      }
-    } catch (error) {
-      console.error('❌ Error updating recent users:', error);
-    }
-    
-    // 4. Принудительно перезагружаем все аватары на странице
-    const avatarImages = document.querySelectorAll('img[src*="avatar"]');
-    let refreshedCount = 0;
-    
-    avatarImages.forEach(img => {
-      const currentSrc = img.src;
-      if (currentSrc && !currentSrc.includes('default-avatar.png')) {
-        const separator = currentSrc.includes('?') ? '&' : '?';
-        img.src = `${currentSrc}${separator}t=${Date.now()}`;
-        refreshedCount++;
-      }
-    });
-    
-    console.log(`🔄 Refreshed ${refreshedCount} avatar images on page`);
-    console.log('✅ Global avatar cache refresh completed');
-    
-    return {
-      success: true,
-      refreshedImages: refreshedCount,
-      updatedUsers: true
-    };
-    
-  } catch (error) {
-    console.error('❌ Error in global avatar cache refresh:', error);
-    return {
-      success: false,
-      error: error.message
-    };
-  }
-};
-
-// Функция для проверки и обновления кэша аватаров при загрузке страницы
-export const initializeAvatarCache = () => {
-  // Проверяем, нужно ли обновить кэш (например, если прошло больше часа)
-  const lastUpdate = localStorage.getItem('avatarCacheLastUpdate');
-  const now = Date.now();
-  const oneHour = 60 * 60 * 1000; // 1 час в миллисекундах
-  
-  if (!lastUpdate || (now - parseInt(lastUpdate)) > oneHour) {
-    console.log('🔄 Avatar cache is stale, refreshing...');
-    setTimeout(() => {
-      refreshAllAvatarCaches().then(() => {
-        localStorage.setItem('avatarCacheLastUpdate', now.toString());
-      });
-    }, 2000); // Задержка 2 секунды после загрузки страницы
-  }
 };

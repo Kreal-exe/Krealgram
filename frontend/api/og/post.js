@@ -35,13 +35,10 @@ const prepareText = (value, maxLength) => {
   return escapeHtml(truncate(normalised, maxLength));
 };
 
-const toAbsoluteUrl = (value, backendOrigin) => {
-  if (!value) return null;
-  if (/^https?:\/\//i.test(value)) {
-    return value;
-  }
-  const cleaned = value.startsWith('/') ? value.slice(1) : value;
-  return `${backendOrigin.replace(/\/$/, '')}/${cleaned}`;
+// Относительные значения (fileId, пути) больше не клеим к адресу бэкенда: медиа он не отдаёт
+const toAbsoluteUrl = (value) => {
+  if (typeof value !== 'string' || !value) return null;
+  return /^https?:\/\//i.test(value) ? value : null;
 };
 
 /**
@@ -62,19 +59,13 @@ const toDriveImageUrl = (value) => {
   return match ? `https://lh3.googleusercontent.com/d/${match[1]}=w1200` : null;
 };
 
-const isBotRequest = (req) => {
+// Бот — только по User-Agent: обычный браузер тоже просит text/html и должен получить редирект
+export const isBotRequest = (req) => {
   const userAgent = req.headers['user-agent'] || '';
-  if (BOT_USER_AGENT_REGEX.test(userAgent)) {
-    return true;
-  }
-
-  const acceptHeader = req.headers.accept || '';
-  if (acceptHeader.includes('text/html') && !acceptHeader.includes('application/json')) {
-    return true;
-  }
-
-  return false;
+  return BOT_USER_AGENT_REGEX.test(userAgent);
 };
+
+const BACKEND_TIMEOUT_MS = 3000;
 
 const handler = async (req, res) => {
   const { id } = req.query;
@@ -102,15 +93,23 @@ const handler = async (req, res) => {
 
   let postPayload = null;
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), BACKEND_TIMEOUT_MS);
   try {
-    const response = await fetch(`${backendOrigin.replace(/\/$/, '')}/api/posts/${encodeURIComponent(id)}`);
+    const response = await fetch(
+      `${backendOrigin.replace(/\/$/, '')}/api/posts/${encodeURIComponent(id)}`,
+      { signal: controller.signal }
+    );
     if (!response.ok) {
       throw new Error(`Backend responded with status ${response.status}`);
     }
     const data = await response.json();
     postPayload = data?.post || data;
   } catch (error) {
+    // Бэкенд недоступен или спит: отдаём общую OG-заглушку (postPayload остаётся null)
     console.error('[og/post] Failed to fetch post data:', error.message);
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   const authorName =
@@ -148,7 +147,7 @@ const handler = async (req, res) => {
 
   const imageUrl =
     imageCandidates
-      .map((item) => toDriveImageUrl(item) || toAbsoluteUrl(item, backendOrigin))
+      .map((item) => toDriveImageUrl(item) || toAbsoluteUrl(item))
       .find(Boolean) || `${frontendOrigin.replace(/\/$/, '')}/logo.png`;
 
   const videoCandidates = [
@@ -158,7 +157,7 @@ const handler = async (req, res) => {
   ];
 
   const videoUrl = videoCandidates
-    .map((item) => toAbsoluteUrl(item, backendOrigin))
+    .map((item) => toAbsoluteUrl(item))
     .find(Boolean);
 
   const ogType =

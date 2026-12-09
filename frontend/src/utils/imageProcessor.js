@@ -36,7 +36,7 @@ class ImageProcessor {
 
           // Для HDR изображений стараемся сохранить оригинальное разрешение
           if (isHDR) {
-            console.log('🎨 HDR изображение обнаружено, сохраняем высокое качество');
+            
             // Ограничиваем только очень большие размеры
             const maxHDRDimension = 4096;
             if (width > maxHDRDimension || height > maxHDRDimension) {

@@ -1,7 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
-import io from 'socket.io-client';
-import heic2any from 'heic2any';
 import { getRecentUsers, addRecentUser } from '../../utils/recentUsers';
 import { getAvatarUrl, getAvatarThumbnailUrl, refreshAvatarOnError } from '../../utils/imageUtils';
 import { getImageUrl } from '../../utils/imageUtils';
@@ -18,7 +16,7 @@ import axios from 'axios';
 
 // Функция для сжатия изображений (упрощенная версия как в CreatePost)
 const compressImage = async (file) => {
-  console.log('🔧 Starting compression for:', file.name, 'Size:', file.size, 'Type:', file.type);
+  
   
   // Принудительная конвертация HEIC/HEIF → JPEG на клиенте (всегда)
   const isHeic = file.type === 'image/heic' || file.type === 'image/heif' || 
@@ -26,9 +24,9 @@ const compressImage = async (file) => {
                  file.name.toLowerCase().endsWith('.heif');
   
   if (isHeic) {
-    console.log('📲 HEIC/HEIF detected, converting to JPEG for messages');
+    
     try {
-      const convertedBlob = await heic2any({
+      const convertedBlob = await (await import('heic2any')).default({
         blob: file,
         toType: 'image/jpeg',
         quality: 0.9
@@ -39,11 +37,7 @@ const compressImage = async (file) => {
         lastModified: Date.now()
       });
       
-      console.log('✅ HEIC/HEIF converted to JPEG for messages:', {
-        originalSize: file.size,
-        convertedSize: convertedFile.size,
-        quality: '90%'
-      });
+      
       
       return convertedFile;
     } catch (conversionError) {
@@ -55,7 +49,7 @@ const compressImage = async (file) => {
   // Проверяем размер файла (5 МБ)
   const maxSize = 5 * 1024 * 1024; // 5 МБ
   if (file.size <= maxSize) {
-    console.log('🔧 File size is within limits, no compression needed');
+    
     return file;
   }
   
@@ -92,7 +86,7 @@ const compressImage = async (file) => {
       canvas.width = width;
       canvas.height = height;
 
-      console.log('🔧 Canvas dimensions:', width, 'x', height);
+      
 
       // Рисуем изображение на canvas с правильной ориентацией
       ctx.drawImage(img, 0, 0, width, height);
@@ -104,11 +98,7 @@ const compressImage = async (file) => {
             type: 'image/jpeg',
             lastModified: Date.now()
           });
-          console.log('🔧 Compression result:', {
-            originalSize: file.size,
-            compressedSize: compressedFile.size,
-            compressionRatio: (compressedFile.size / file.size * 100).toFixed(1) + '%'
-          });
+          
           resolve(compressedFile);
         } else {
           console.warn('⚠️ Blob creation failed, using original file');
@@ -334,9 +324,9 @@ const Messages = ({ currentUser }) => {
               selectConversation(existingConv);
             } else {
               // Получаем информацию о пользователе и создаем новый диалог
-              console.log('Создаем новый диалог с пользователем ID:', recipientId);
+              
               fetchUserById(recipientId).then(user => {
-                console.log('Получен пользователь:', user);
+                
                 if (user) {
                   startConversation(user);
                   // Убираем параметр recipient из URL после создания диалога
@@ -568,7 +558,7 @@ const Messages = ({ currentUser }) => {
         if (file.type.startsWith('image/')) {
           try {
             processedFile = await compressImage(file);
-            console.log('✅ Image compressed successfully');
+            
           } catch (compressionError) {
             console.warn('⚠️ Compression failed, using original file:', compressionError.message);
             // В случае ошибки сжатия используем оригинальный файл
@@ -606,7 +596,7 @@ const Messages = ({ currentUser }) => {
       addRecentUser(userWithFullData);
       setRecentUsers(getRecentUsers());
     } catch (error) {
-      console.log('Ошибка при работе с недавними пользователями:', error);
+      
     }
 
     const existingConversation = conversations.find(
@@ -772,7 +762,7 @@ const Messages = ({ currentUser }) => {
 
   const fetchMessages = async () => {
     try {
-      const response = await axios.get('/api/conversations/get-messages', {
+      const response = await axios.get(`${API_URL}/api/conversations/get-messages`, {
         params: { conversationId: selectedConversation._id }
       });
       // ... existing code ...
@@ -834,7 +824,7 @@ const Messages = ({ currentUser }) => {
   };
 
   const handlePostClickInMessage = (post) => {
-    console.log('Clicked post in message:', post);
+    
     
     // Проверяем, что пост имеет все необходимые поля
     const postToOpen = {
@@ -1203,7 +1193,7 @@ const Messages = ({ currentUser }) => {
                             // Проверка доступности изображения
                             const img = new Image();
                             img.onload = () => {
-                              console.log('Image successfully loaded:', processedUrl);
+                              
                               openImageModal(processedUrl);
                             };
                             img.onerror = () => {

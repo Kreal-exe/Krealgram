@@ -25,14 +25,6 @@ const SharedPost = ({ post, onPostClick }) => {
 
     // Для видео постов приоритет гиф превью
     if (mediaType === 'video' || mediaType === 'youtube') {
-      const videoImageSources = [
-        post.gifPreview, // Приоритет гиф превью для видео
-        post.thumbnailUrl,
-        post.imageUrl,
-        post.image,
-        '/video-placeholder.png'
-      ].filter(Boolean);
-      
       finalImageUrl = getPostPreviewSrc(post, 800);
       finalThumbnailUrl = getPostPreviewSrc(post);
     } else {
