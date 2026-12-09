@@ -37,7 +37,7 @@ export async function checkAndSetApiUrl() {
 
 
   // Проверяем, что текущий домен разрешен
-  const isDomainAllowed = allowedDomains.some(domain => hostname.includes(domain));
+  const isDomainAllowed = allowedDomains.some(domain => hostname === domain || hostname.endsWith(`.${domain}`));
 
   if (!isDomainAllowed) {
     setApiUrl(REMOTE_URL);
