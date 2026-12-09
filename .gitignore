@@ -128,3 +128,5 @@ fix-*.js
 **/.env*
 !.env.example
 !**/.env.example
+backend/temp/
+backend/scripts/*.log.jsonl
