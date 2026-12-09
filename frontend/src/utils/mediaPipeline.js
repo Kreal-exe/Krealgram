@@ -189,7 +189,7 @@ async function framesToAnimatedWebp(frames, fps) {
     const code = await ffmpeg.exec([
       '-framerate', String(fps), '-i', 'f%03d.jpg',
       '-vf', 'scale=300:-2', '-loop', '0',
-      '-c:v', 'libwebp', '-lossless', '0', '-q:v', '45', '-compression_level', '4',
+      '-c:v', 'libwebp', '-lossless', '0', '-q:v', '30', '-compression_level', '6',
       '-an', 'preview.webp',
     ]);
     if (code !== 0) throw new Error(`ffmpeg exit ${code}`);
@@ -204,7 +204,7 @@ async function framesToAnimatedWebp(frames, fps) {
 
 // Анимированное превью видео (WebP). При сбое — статичный кадр WebP/JPEG, публикацию не блокируем.
 export async function makeAnimatedPreview(file) {
-  const fps = 10;
+  const fps = 20; // как у старых превью (Кирилл: «мне надо 20»)
   let grabbed = null;
   try {
     grabbed = await grabFrames(file, { fps });

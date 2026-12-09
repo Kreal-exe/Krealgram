@@ -64,7 +64,7 @@ async function convertGifToWebp(inPath, outPath, ffmpegBin = process.env.FFMPEG_
   await runProcess(ffmpegBin, [
     '-y', '-hide_banner', '-loglevel', 'error',
     '-i', inPath,
-    '-c:v', 'libwebp_anim', '-lossless', '0', '-q:v', '60', '-loop', '0', '-an',
+    '-c:v', 'libwebp_anim', '-lossless', '0', '-q:v', '30', '-compression_level', '6', '-loop', '0', '-an',
     outPath
   ]);
 }
