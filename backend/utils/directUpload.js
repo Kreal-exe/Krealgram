@@ -145,14 +145,21 @@ const finalizeDriveFile = async (fileId, uploadToken, user, kind) => {
   if (typeof file.name !== 'string' || !file.name.startsWith(`${payload.sid}_`)) {
     throw new UploadError(403, 'Файл не относится к этой сессии загрузки.');
   }
+  // Дальше файл точно из нашей сессии: если проверка не прошла — убираем его в корзину, чтобы не копить мусор.
+  const reject = async (status, message) => {
+    try {
+      await googleDrive.drive.files.update({ fileId, requestBody: { trashed: true } });
+    } catch (_) { /* не мешаем ответу */ }
+    throw new UploadError(status, message);
+  };
   if (!Array.isArray(file.parents) || !file.parents.some((p) => folders.includes(p))) {
-    throw new UploadError(403, 'Файл лежит не в ожидаемой папке.');
+    await reject(403, 'Файл лежит не в ожидаемой папке.');
   }
   const bytes = Number(file.size);
   if (!Number.isFinite(bytes) || bytes <= 0 || bytes > cfg.maxBytes) {
-    throw new UploadError(413, 'Размер файла вне допустимого.');
+    await reject(413, 'Размер файла вне допустимого.');
   }
-  if (!cfg.mimes.includes(file.mimeType)) throw new UploadError(400, 'Тип файла не разрешён.');
+  if (!cfg.mimes.includes(file.mimeType)) await reject(400, 'Тип файла не разрешён.');
 
   await googleDrive.drive.permissions.create({
     fileId,

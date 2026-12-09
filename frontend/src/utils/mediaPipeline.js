@@ -215,7 +215,8 @@ export async function makeAnimatedPreview(file) {
     console.warn('Анимированное превью не получилось, берём статичный кадр', e);
     try {
       const canvas = grabbed?.canvas || (await grabFrames(file, { seconds: 0.1 })).canvas;
-      return (await canvasToBlob(canvas, 'image/webp', 0.8)) || (await canvasToBlob(canvas, 'image/jpeg', 0.8));
+      const webp = await canvasToBlob(canvas, 'image/webp', 0.8);
+      return webp && webp.type === 'image/webp' ? webp : await canvasToBlob(canvas, 'image/jpeg', 0.8);
     } catch (_) {
       return null;
     }

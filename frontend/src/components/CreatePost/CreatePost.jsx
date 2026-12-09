@@ -229,8 +229,9 @@ const CreatePost = () => {
         } catch (completeError) {
           console.warn('⚠️ JSON completion failed, using multipart:', completeError);
         }
-        if (!response || !response.ok) {
-          console.warn('⚠️ JSON completion rejected, using multipart');
+        // Запасной multipart — только если JSON-путь недоступен (сеть, старый бэкенд без него — 404).
+        // При отказе сервера (4xx/5xx) пост мог уже сохраниться: не дублируем, показываем ошибку.
+        if (!response || response.status === 404) {
           response = await fetch(`${API_URL}/api/posts`, multipartInit);
         }
       } else {

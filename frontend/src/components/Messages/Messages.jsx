@@ -424,8 +424,8 @@ const Messages = ({ currentUser }) => {
         } catch (completeError) {
           console.warn('⚠️ JSON completion failed, using multipart:', completeError);
         }
-        if (!response || !response.ok) {
-          // запасной путь: файл уходит multipart как раньше
+        if (!response || response.status === 404) {
+          // запасной путь (сеть или старый бэкенд): файл уходит multipart как раньше
           formData.append('media', fileToSend, fileToSend.name);
           response = null;
         }
