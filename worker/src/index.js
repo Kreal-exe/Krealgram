@@ -80,15 +80,19 @@ const source = async (id, env, range) => {
   const headers = range ? { Range: range } : {};
   const token = await ownerToken(env);
   if (token) {
-    if (await inKrealgramFolder(id, env, token)) return fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, {
-      headers: { ...headers, Authorization: `Bearer ${token}` },
-    });
+    if (await inKrealgramFolder(id, env, token)) {
+      const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, {
+        headers: { ...headers, Authorization: `Bearer ${token}` },
+      });
+      const o = new Response(r.body, r); o.headers.set('X-Media-Source', 'owner'); return o;
+    }
     // вне папок Krealgram: только публичная ссылка (личные файлы владельца так не достать)
   }
   const url = env.DRIVE_KEY
     ? `https://www.googleapis.com/drive/v3/files/${id}?alt=media&key=${env.DRIVE_KEY}`
     : `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`;
-  return fetch(url, { headers });
+  const r = await fetch(url, { headers });
+  const o = new Response(r.body, r); o.headers.set('X-Media-Source', 'public'); return o;
 };
 
 function out(resp, state, ext) {
