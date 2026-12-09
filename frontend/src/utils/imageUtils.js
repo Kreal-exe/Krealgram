@@ -193,10 +193,3 @@ export const refreshAvatarOnError = (imgElement, avatarPath) => {
   }
   handleImageError({ target: imgElement }, avatarPath, '/default-avatar.png');
 };
-
-// Функция для проверки состояния прокси (всегда возвращает true, так как прокси должен работать всегда)
-export const checkProxyStatus = async () => {
-  // Всегда считаем, что прокси работает
-  localStorage.removeItem('proxyBroken');
-  return true;
-};
