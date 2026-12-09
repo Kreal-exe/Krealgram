@@ -184,8 +184,9 @@ const handler = async (req, res) => {
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+  // Ответ общий для ботов и людей (редирект на JS, боты JS не выполняют), но на всякий случай кэш CDN делим по UA.
+  res.setHeader('Vary', 'User-Agent');
 
-  const isBot = isBotRequest(req);
   const html = `<!DOCTYPE html>
 <html lang="ru">
   <head>
@@ -213,8 +214,8 @@ const handler = async (req, res) => {
     <p>Переходим к посту… Если вас не перенаправило автоматически, <a href="${linkHref}">нажмите здесь</a>.</p>
     <script>
       (function() {
-        var isCrawler = ${isBot ? 'true' : 'false'};
-        if (!isCrawler) {
+        // Редирект всегда: краулеры превью JS не выполняют, а кэш CDN не должен запирать человека на заглушке.
+        {
           window.location.replace(${redirectScriptValue});
         }
       })();
