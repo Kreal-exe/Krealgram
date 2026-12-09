@@ -75,28 +75,23 @@ const SearchPage = () => {
       
       try {
         const token = localStorage.getItem('token');
-        const validUsers = [];
-        
-        for (const user of recent) {
+        const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+
+        // Параллельная проверка недавних пользователей (без водопада запросов)
+        const checked = await Promise.all(recent.map(async (user) => {
           try {
-            const res = await fetch(`${API_URL}/api/users/profile/${user.username}`, {
-              headers: token ? { 'Authorization': `Bearer ${token}` } : {}
-            });
-            
-            if (res.ok) {
-              const data = await res.json();
-              if (data.user) {
-                validUsers.push({
-                  ...user,
-                  avatarUrl: getAvatarUrl(data.user.avatar)
-                });
-              }
-            }
+            const res = await fetch(`${API_URL}/api/users/profile/${encodeURIComponent(user.username)}`, { headers });
+            if (!res.ok) return null;
+            const data = await res.json();
+            return data.user
+              ? { ...user, avatarUrl: getAvatarUrl(data.user.avatar) }
+              : null;
           } catch (e) {
-            console.log(`User ${user.username} no longer exists`);
+            return null;
           }
-        }
-        
+        }));
+        const validUsers = checked.filter(Boolean);
+
         if (validUsers.length !== recent.length) {
           localStorage.setItem('recentUsers', JSON.stringify(validUsers));
         }

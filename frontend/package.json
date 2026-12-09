@@ -11,22 +11,14 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@emotion/react": "^11.11.3",
-    "@emotion/styled": "^11.11.0",
     "@ffmpeg/ffmpeg": "^0.12.15",
     "@ffmpeg/util": "^0.12.2",
-    "@mui/icons-material": "^5.15.10",
-    "@mui/material": "^5.15.10",
     "axios": "^1.6.7",
     "emoji-picker-react": "^4.12.2",
     "heic2any": "*",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "react-player": "^2.16.0",
-    "react-router-dom": "^6.22.1",
-    "react-toastify": "^11.0.5",
-    "socket.io-client": "^4.7.4",
-    "yt-dlp-wrap": "^2.3.12"
+    "react-router-dom": "^6.22.1"
   },
   "devDependencies": {
     "@types/react": "^18.2.55",
@@ -40,7 +32,7 @@
   },
   "overrides": {
     "esbuild": "^0.25.0",
-    "vite": "^5.4.16",
+    "vite": "^7.0.4",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },

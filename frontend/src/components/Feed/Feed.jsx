@@ -20,6 +20,7 @@ const Feed = ({ user, isGuest = false, onRequireAuth }) => {
   const [currentPostIndex, setCurrentPostIndex] = useState(0);
   const location = useLocation();
   const [toast, setToast] = useState(null);
+  const postDetailsCache = useRef(new Map());
 
   const observer = useRef();
   const isFetching = useRef(false);
@@ -148,6 +149,7 @@ const Feed = ({ user, isGuest = false, onRequireAuth }) => {
         post._id === postId ? { ...post, ...updates } : post
       )
     );
+    postDetailsCache.current.delete(postId);
     if (selectedPost && selectedPost._id === postId) {
       handleImageClick(selectedPost);
     }
@@ -165,9 +167,18 @@ const Feed = ({ user, isGuest = false, onRequireAuth }) => {
     setCurrentPostIndex(postIndex);
 
     setIsModalOpen(true);
+    document.body.style.overflow = 'hidden';
+
+    // Детали поста уже запрашивались — не ходим на сервер повторно
+    const cachedPost = postDetailsCache.current.get(post._id);
+    if (cachedPost) {
+      setSelectedPost(cachedPost);
+      setIsModalLoading(false);
+      return;
+    }
+
     setIsModalLoading(true);
     setSelectedPost(post);
-    document.body.style.overflow = 'hidden';
 
     try {
       const token = localStorage.getItem('token');
@@ -182,6 +193,7 @@ const Feed = ({ user, isGuest = false, onRequireAuth }) => {
         throw new Error('Failed to fetch full post data');
       }
       const data = await response.json();
+      postDetailsCache.current.set(post._id, data.post);
       setSelectedPost(data.post);
     } catch (error) {
       console.error("Error fetching full post:", error);
@@ -279,7 +291,7 @@ const Feed = ({ user, isGuest = false, onRequireAuth }) => {
         <Toast
           message={toast.message}
           type={toast.type}
-          onClose={() => setToast(null)}
+          onDone={() => setToast(null)}
         />
       )}
     </div>

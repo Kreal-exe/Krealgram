@@ -28,17 +28,6 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick, isGuest = false, 
     ];
     return candidates[0];
   };
-  // --- DEBUG LOG ---
-  // Удаляем отладочный лог
-  // console.log('[POST_DEBUG] Rendering Post component with data:', {
-  //   postId: post?._id,
-  //   mediaType: post?.mediaType,
-  //   image: post?.image,
-  //   videoUrl: post?.videoUrl,
-  //   thumbnailUrl: post?.thumbnailUrl,
-  //   author: post?.author?.username
-  // });
-  // --- END DEBUG LOG ---
 
   const [isLiked, setIsLiked] = useState(() => {
     if (!currentUser) return false;
@@ -316,7 +305,7 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick, isGuest = false, 
 
   const handleDelete = async () => {
     try {
-      const response = await axios.delete('/api/posts/delete', {
+      const response = await axios.delete(`${API_URL}/api/posts/delete`, {
         data: { postId: post._id }
       });
       // ... existing code ...
@@ -328,7 +317,7 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick, isGuest = false, 
 
   const handleUpdate = async (caption) => {
     try {
-      const response = await axios.put('/api/posts/update', {
+      const response = await axios.put(`${API_URL}/api/posts/update`, {
         postId: post._id,
         caption
       });
@@ -587,7 +576,7 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick, isGuest = false, 
         <div className="post-caption">
           <span
             className={`caption-text ${
-              !isCaptionExpanded && post.caption.length > 100 ? 'collapsed' : ''
+              !isCaptionExpanded && post.caption?.length > 100 ? 'collapsed' : ''
             }`}
           >
             {post.caption}

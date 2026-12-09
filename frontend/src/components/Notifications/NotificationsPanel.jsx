@@ -336,7 +336,7 @@ const NotificationsPanel = ({ isOpen, onClose, setUnreadCount }) => {
 
   const deleteNotification = async (notificationId) => {
     try {
-      const response = await axios.delete('/api/notifications/delete', {
+      const response = await axios.delete(`${API_URL}/api/notifications/delete`, {
         data: { notificationId }
       });
       // ... existing code ...
@@ -347,7 +347,7 @@ const NotificationsPanel = ({ isOpen, onClose, setUnreadCount }) => {
 
   const markAsRead = async (notificationId) => {
     try {
-      const response = await axios.post('/api/notifications/mark-read', {
+      const response = await axios.post(`${API_URL}/api/notifications/mark-read`, {
         notificationId
       });
       // ... existing code ...

@@ -4,38 +4,20 @@ import Post from './Post';
 import PostModal from '../Post/PostModal';
 import { API_URL } from '../../config';
 
-const PostPage = ({ isGuest = false, onRequireAuth }) => {
+const PostPage = ({ isGuest = false, onRequireAuth, currentUser: currentUserProp = null }) => {
   const { id } = useParams();
   const [post, setPost] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [currentUser, setCurrentUser] = useState(null);
-  const [userLoading, setUserLoading] = useState(true);
+  // Пользователь приходит из App (один /api/auth/me на старте); запасной вариант — localStorage
+  const currentUser = currentUserProp || (() => {
+    try {
+      return JSON.parse(localStorage.getItem('user') || 'null');
+    } catch {
+      return null;
+    }
+  })();
   const [isModalOpen, setIsModalOpen] = useState(false);
-
-  useEffect(() => {
-    const fetchUser = async () => {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        setUserLoading(false);
-        return;
-      }
-      try {
-        const res = await fetch(`${API_URL}/api/auth/me`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setCurrentUser(data.user);
-        }
-      } catch (e) {
-        console.error('Error fetching user:', e);
-      } finally {
-        setUserLoading(false);
-      }
-    };
-    fetchUser();
-  }, []);
 
   useEffect(() => {
     const fetchPost = async () => {
@@ -69,7 +51,7 @@ const PostPage = ({ isGuest = false, onRequireAuth }) => {
     fetchPost();
   }, [id]);
 
-  if (loading || userLoading) {
+  if (loading) {
     return null;
   }
   
@@ -106,7 +88,7 @@ const PostPage = ({ isGuest = false, onRequireAuth }) => {
 
   const handleDeleteComment = async (commentId) => {
     try {
-      const response = await fetch(`/api/comments/${commentId}`, {
+      const response = await fetch(`${API_URL}/api/comments/${commentId}`, {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json'

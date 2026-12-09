@@ -131,6 +131,22 @@ const PostThumbnail = React.memo(({ post, onClick }) => {
   );
 });
 
+const getProfilePath = (username) => {
+  if (!username) return '#';
+  return `/profile/${username}`;
+};
+
+// Безопасная ссылка на сайт из профиля: только http/https
+const getSafeWebsiteUrl = (value) => {
+  if (typeof value !== 'string') return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+  } catch {
+    return null;
+  }
+};
+
 // Component for followers/following modal
 const FollowersModal = ({ isOpen, onClose, title, users, loading, currentUser, onRemoveFollower }) => {
   // Block scroll when modal is open
@@ -266,18 +282,10 @@ const Profile = ({ user: currentUserProp, isGuest = false, onRequireAuth }) => {
     hasMore: false,
     remainingPosts: 0
   });
-  const [allPosts, setAllPosts] = useState([]);
-  const [loadingAllPosts, setLoadingAllPosts] = useState(false);
-  const getProfilePath = (username) => {
-    if (!username) return '#';
-    return `/profile/${username}`;
-  };
-
   const handlePostClick = async (post) => {
     // Останавливаем все остальные видео на странице
     videoManager.pauseAllExcept(null);
 
-    // console.log('handlePostClick called with post:', post);
     
     // Create YouTube data if this is a YouTube video - check all fields
     let postToOpen = { ...post, isLikedByCurrentUser: post.isLikedByCurrentUser };
@@ -358,11 +366,6 @@ const Profile = ({ user: currentUserProp, isGuest = false, onRequireAuth }) => {
       postToOpen.isYouTubeVideo = true;
     }
     
-    // Загружаем все посты для модалки, если еще не загружены
-    if (allPosts.length === 0) {
-      await loadAllPosts();
-    }
-    
     setSelectedPost(postToOpen);
     setIsModalOpen(true);
     
@@ -382,22 +385,22 @@ const Profile = ({ user: currentUserProp, isGuest = false, onRequireAuth }) => {
   const goToPreviousPost = () => {
     const currentIndex = getCurrentPostIndex();
     if (currentIndex > 0) {
-      const previousPost = allPosts[currentIndex - 1];
+      const previousPost = posts[currentIndex - 1];
       setSelectedPost(previousPost);
     }
   };
 
   const goToNextPost = () => {
     const currentIndex = getCurrentPostIndex();
-    if (currentIndex < allPosts.length - 1) {
-      const nextPost = allPosts[currentIndex + 1];
+    if (currentIndex < posts.length - 1) {
+      const nextPost = posts[currentIndex + 1];
       setSelectedPost(nextPost);
     }
   };
 
   const getCurrentPostIndex = () => {
     if (!selectedPost) return -1;
-    return allPosts.findIndex(post => post._id === selectedPost._id);
+    return posts.findIndex(post => post._id === selectedPost._id);
   };
 
   const closeModal = () => {
@@ -411,13 +414,6 @@ const Profile = ({ user: currentUserProp, isGuest = false, onRequireAuth }) => {
   const handlePostUpdate = (postId, updates) => {
     setPosts(prevPosts => 
       prevPosts.map(post => 
-        post._id === postId ? { ...post, ...updates } : post
-      )
-    );
-    
-    // Обновляем также allPosts
-    setAllPosts(prevAllPosts => 
-      prevAllPosts.map(post => 
         post._id === postId ? { ...post, ...updates } : post
       )
     );
@@ -441,9 +437,6 @@ const Profile = ({ user: currentUserProp, isGuest = false, onRequireAuth }) => {
       if (response.ok) {
         // Remove post from state
         setPosts(prevPosts => prevPosts.filter(post => post._id !== postIdToDelete));
-        
-        // Удаляем также из allPosts
-        setAllPosts(prevAllPosts => prevAllPosts.filter(post => post._id !== postIdToDelete));
         
         // Close modal if this post was open
         if (selectedPost && selectedPost._id === postIdToDelete) {
@@ -576,7 +569,7 @@ const Profile = ({ user: currentUserProp, isGuest = false, onRequireAuth }) => {
           followingCount: data.followingCount
         }));
         
-        console.log('Follower removed successfully');
+        
       } else {
         const errorData = await response.json();
         console.error('Failed to remove follower:', errorData);
@@ -682,48 +675,6 @@ const Profile = ({ user: currentUserProp, isGuest = false, onRequireAuth }) => {
       console.error('Error loading more posts:', err);
     } finally {
       setLoadingMore(false);
-    }
-  };
-
-  const loadAllPosts = async () => {
-    if (loadingAllPosts || allPosts.length > 0) return;
-    
-    setLoadingAllPosts(true);
-    
-    const token = localStorage.getItem('token');
-    const headers = {
-      'Content-Type': 'application/json'
-    };
-    
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-
-    try {
-      // Загружаем все посты одним запросом
-      const response = await fetch(`${API_URL}/api/users/profile/${username}?page=1&limit=1000`, {
-        headers
-      });
-      const data = await response.json();
-      
-      if (data.user && data.user.posts) {
-        // Обрабатываем все посты
-        const processedPosts = data.user.posts.map(post => {
-          if (currentUserProp && post.likes) {
-            post.isLikedByCurrentUser = post.likes.includes(currentUserProp._id);
-          }
-          
-          post.likesCount = post.likes ? post.likes.length : 0;
-          post.commentsCount = post.comments ? post.comments.length : 0;
-          return post;
-        });
-        
-        setAllPosts(processedPosts);
-      }
-    } catch (err) {
-      console.error('Error loading all posts:', err);
-    } finally {
-      setLoadingAllPosts(false);
     }
   };
 
@@ -903,9 +854,13 @@ const Profile = ({ user: currentUserProp, isGuest = false, onRequireAuth }) => {
 
             {profile.user.website && (
               <div className="profile-website">
-                <a href={profile.user.website} target="_blank" rel="noopener noreferrer">
-                  {profile.user.website}
-                </a>
+                {getSafeWebsiteUrl(profile.user.website) ? (
+                  <a href={getSafeWebsiteUrl(profile.user.website)} target="_blank" rel="noopener noreferrer">
+                    {profile.user.website}
+                  </a>
+                ) : (
+                  <span>{profile.user.website}</span>
+                )}
               </div>
             )}
           </div>
@@ -954,7 +909,7 @@ const Profile = ({ user: currentUserProp, isGuest = false, onRequireAuth }) => {
             onPrevious={goToPreviousPost}
             onNext={goToNextPost}
             canGoPrevious={getCurrentPostIndex() > 0}
-            canGoNext={getCurrentPostIndex() < allPosts.length - 1}
+            canGoNext={getCurrentPostIndex() < posts.length - 1}
           />
         )}
         

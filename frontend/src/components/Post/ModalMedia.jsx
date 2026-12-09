@@ -147,7 +147,7 @@ const ModalMedia = memo(({ postData, onLoad, onError }) => {
           if (isMobile) {
             const video = document.querySelector('.post-modal-video');
             if (video && video.paused) {
-              video.play().catch(err => console.log('Auto-play failed:', err));
+              video.play().catch(() => {});
             }
           }
         }}

@@ -90,8 +90,8 @@ class VideoManager {
       video.removeEventListener('pause', this.handleVideoPause);
       
       // Добавляем новые слушатели
-      video.addEventListener('play', this.handleVideoPlay.bind(this));
-      video.addEventListener('pause', this.handleVideoPause.bind(this));
+      video.addEventListener('play', this.handleVideoPlay);
+      video.addEventListener('pause', this.handleVideoPause);
     });
   }
 

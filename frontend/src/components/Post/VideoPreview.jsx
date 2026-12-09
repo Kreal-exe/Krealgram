@@ -182,7 +182,7 @@ const VideoPreview = ({ post, onClick, onDoubleClick, className = '', style = {}
           onLoadedData={handleVideoLoaded}
           onError={(e) => {
             console.error('Video error:', e.target.error);
-            console.log('Failed video src:', e.target.src);
+            
             // Просто скрываем видео и показываем превью при ошибке
             setShowVideo(false);
             setIsVideoPlaying(false);

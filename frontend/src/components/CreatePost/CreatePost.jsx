@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import heic2any from 'heic2any';
 import ImageProcessor from '../../utils/imageProcessor';
 import { API_URL } from '../../config';
 import { imageSrc } from '../../utils/mediaUrl';
@@ -41,7 +40,7 @@ const resolveYouTubeThumbnailUrl = async (videoId) => {
 
 // Функция для сжатия изображений
 const compressImage = async (file) => {
-  console.log('🔧 Starting compression for:', file.name, 'Size:', file.size, 'Type:', file.type);
+  
   
   // Принудительная конвертация HEIC/HEIF → JPEG на клиенте (всегда, независимо от размера)
   const isHeic = file.type === 'image/heic' || file.type === 'image/heif' ||
@@ -49,10 +48,10 @@ const compressImage = async (file) => {
                  file.name.toLowerCase().endsWith('.heif');
   
   if (isHeic) {
-    console.log('📲 HEIC/HEIF detected, converting to high-quality JPEG on client');
+    
     try {
       // Конвертируем HEIC/HEIF в JPEG на клиенте
-      const convertedBlob = await heic2any({
+      const convertedBlob = await (await import('heic2any')).default({
         blob: file,
         toType: 'image/jpeg',
         quality: 0.90
@@ -63,11 +62,7 @@ const compressImage = async (file) => {
         lastModified: Date.now()
       });
       
-      console.log('✅ HEIC/HEIF converted to high-quality JPEG:', {
-        originalSize: file.size,
-        convertedSize: convertedFile.size,
-        quality: '95%'
-      });
+      
       
       return convertedFile;
     } catch (conversionError) {
@@ -79,7 +74,7 @@ const compressImage = async (file) => {
   // Проверяем размер файла (5 МБ)
   const maxSize = 5 * 1024 * 1024; // 5 МБ
   if (file.size <= maxSize) {
-    console.log('🔧 File size is within limits, no compression needed');
+    
     return file;
   }
   
@@ -116,7 +111,7 @@ const compressImage = async (file) => {
       canvas.width = width;
       canvas.height = height;
 
-      console.log('🔧 Canvas dimensions:', width, 'x', height);
+      
 
       // Рисуем изображение на canvas с правильной ориентацией
       ctx.drawImage(img, 0, 0, width, height);
@@ -128,11 +123,7 @@ const compressImage = async (file) => {
             type: 'image/jpeg',
             lastModified: Date.now()
           });
-          console.log('🔧 Compression result:', {
-            originalSize: file.size,
-            compressedSize: compressedFile.size,
-            compressionRatio: (compressedFile.size / file.size * 100).toFixed(1) + '%'
-          });
+          
           resolve(compressedFile);
         } else {
           console.warn('⚠️ Blob creation failed, using original file');
@@ -186,11 +177,7 @@ const CreatePost = () => {
     const file = event.target.files[0];
     if (!file) return;
 
-    console.log('📸 Original File Details:', {
-      name: file.name,
-      type: file.type,
-      size: file.size
-    });
+    
 
     setCompressing(true);
     setError('');
@@ -218,11 +205,7 @@ const CreatePost = () => {
         // Для изображений сжимаем
         try {
           const compressed = await compressImage(file);
-          console.log('📸 Compressed File Details:', {
-            name: compressed.name,
-            type: compressed.type,
-            size: compressed.size
-          });
+          
           setCompressedFile(compressed);
           setOriginalFileName(file.name);
           
@@ -255,15 +238,7 @@ const CreatePost = () => {
   const handleSubmit = useCallback(async (e) => {
     e.preventDefault();
     
-    console.log('🚀 Post Creation Debug:', {
-      compressedFile: compressedFile ? {
-        name: compressedFile.name,
-        type: compressedFile.type,
-        size: compressedFile.size
-      } : null,
-      parsedVideoData,
-      caption
-    });
+    
     
     if (!compressedFile && !parsedVideoData) {
       setError('Please select a file or external video first');
@@ -280,21 +255,17 @@ const CreatePost = () => {
       formData.append('caption', caption);
 
       if (parsedVideoData) {
-        console.log('🎬 External Video Data:', parsedVideoData);
+        
         formData.append('videoUrl', parsedVideoData.videoUrl || parsedVideoData.originalUrl);
         formData.append('videoData', JSON.stringify(parsedVideoData.videoData || parsedVideoData));
       } else if (compressedFile) {
-        console.log('📸 File Details:', {
-          name: compressedFile.name,
-          type: compressedFile.type,
-          size: compressedFile.size
-        });
+        
         formData.append('image', compressedFile, compressedFile.name);
       }
 
-      console.log('📤 FormData contents:');
+      
       for (let [key, value] of formData.entries()) {
-        console.log(`${key}:`, value);
+        
       }
 
       const response = await fetch(`${API_URL}/api/posts`, {
@@ -305,7 +276,7 @@ const CreatePost = () => {
         body: formData
       });
 
-      console.log('📥 Response status:', response.status);
+      
 
       let responseData;
       try {
@@ -339,7 +310,7 @@ const CreatePost = () => {
   }, [compressedFile, parsedVideoData, caption, originalFileName, navigate]);
 
   const handleExternalVideoSelect = useCallback(async (videoData) => {
-    console.log('🎬 External video selected:', videoData);
+    
     
     // Не создаем пост автоматически
     setCompressedFile(null);
@@ -380,35 +351,35 @@ const CreatePost = () => {
 
   const handleRemoveContent = useCallback(async () => {
     try {
-      console.log('🗑️ Remove clicked, parsedVideoData:', parsedVideoData);
+      
       
       // Если это внешнее видео с загруженными файлами, удаляем их из Google Drive
       if (parsedVideoData && parsedVideoData.videoData) {
-        console.log('🎬 Video data found:', parsedVideoData.videoData);
+        
         
         const fileIds = [];
         
         // ID основного видео
         if (parsedVideoData.videoData.googleDriveFileId) {
           fileIds.push(parsedVideoData.videoData.googleDriveFileId);
-          console.log('📹 Main video file ID:', parsedVideoData.videoData.googleDriveFileId);
+          
         }
         
         // ID превью gif (thumbnailFileId если есть)
         if (parsedVideoData.videoData.thumbnailFileId) {
           fileIds.push(parsedVideoData.videoData.thumbnailFileId);
-          console.log('🖼️ Thumbnail file ID:', parsedVideoData.videoData.thumbnailFileId);
+          
         } else if (parsedVideoData.videoData.gifPreview) {
           const thumbnailFileId = parsedVideoData.videoData.gifPreview.match(/id=([^&]+)/)?.[1];
           if (thumbnailFileId) {
             fileIds.push(thumbnailFileId);
-            console.log('🖼️ Thumbnail file ID (extracted):', thumbnailFileId);
+            
           }
         }
         
         // Если есть файлы для удаления, вызываем API
         if (fileIds.length > 0) {
-          console.log('🚀 Deleting files from Google Drive:', fileIds);
+          
           
           const token = localStorage.getItem('token');
           const response = await fetch(`${API_URL}/api/posts/external-video/cancel`, {
@@ -421,16 +392,16 @@ const CreatePost = () => {
           });
           
           const responseData = await response.json();
-          console.log('📡 API Response:', responseData);
+          
           
           if (!response.ok) {
             console.warn('⚠️ Failed to delete some files from Google Drive:', responseData);
           }
         } else {
-          console.log('ℹ️ No files to delete from Google Drive');
+          
         }
       } else {
-        console.log('ℹ️ No video data found, just clearing state');
+        
       }
     } catch (error) {
       console.error('❌ Error deleting files from Google Drive:', error);
@@ -595,13 +566,13 @@ const CreatePost = () => {
       <ExternalVideoUpload
         isOpen={showExternalVideoModal}
         onVideoDownloaded={(data) => {
-          console.log('✅ Video processed:', data);
-          console.log('🔍 Full data structure:', JSON.stringify(data, null, 2));
+          
+          
           
           if (data.success) {
             if (data.isExternalLink) {
               // YouTube iframe или внешние ссылки - позволяем добавить описание
-              console.log('📺 External video prepared, allowing user to add caption...');
+              
               const videoData = {
                 platform: data.platform,
                 videoId: data.videoData?.videoId || null,
@@ -612,12 +583,12 @@ const CreatePost = () => {
                 isExternalLink: true,
                 videoData: data.videoData
               };
-              console.log('📺 YouTube videoData created:', videoData);
+              
               handleExternalVideoSelect(videoData);
             } else if (data.videoData || data.videoUrl) {
               // TikTok/Instagram/VK - видео скачано, позволяем добавить описание
-              console.log('📹 Video downloaded, allowing user to add caption...');
-              console.log('🔍 data.videoData structure:', data.videoData);
+              
+              
               const videoData = {
                 platform: data.platform,
                 videoId: null,
@@ -629,7 +600,7 @@ const CreatePost = () => {
                 videoUrl: data.videoUrl,
                 videoData: data.videoData
               };
-              console.log('📹 Downloaded videoData created:', videoData);
+              
               handleExternalVideoSelect(videoData);
             }
           } else {

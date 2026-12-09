@@ -129,7 +129,7 @@ const ExternalVideoUpload = ({ isOpen, onClose, onVideoDownloaded }) => {
         isExternalLink: true
       };
 
-      console.log('✅ YouTube Video processed:', processedData);
+      
       onVideoDownloaded(processedData);
         onClose();
       return;
@@ -153,7 +153,7 @@ const ExternalVideoUpload = ({ isOpen, onClose, onVideoDownloaded }) => {
       const data = await response.json();
 
       if (data.success) {
-        console.log('✅ Video downloaded successfully:', data);
+        
         
         // Пробросим описание наверх (для автозаполнения подписи)
         if (data.description) {

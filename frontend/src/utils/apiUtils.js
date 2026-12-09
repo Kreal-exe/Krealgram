@@ -17,12 +17,7 @@ export const fetchPostDetails = async (postId) => {
 
     const data = await response.json();
     
-    console.log('[API_DEBUG] Post details:', {
-      postId,
-      mediaType: data.post.mediaType,
-      imageUrl: data.post.image,
-      videoUrl: data.post.videoUrl
-    });
+    
 
     return data.post;
   } catch (error) {
