@@ -1,12 +1,13 @@
 name = "krealgram-media"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
-workers_dev = true
+workers_dev = false
+routes = [{ pattern = "media.krealgram.com", custom_domain = true }]
 
 [vars]
 # Сайты, с которых можно встраивать ролики (Referer/Origin). Пустой Referer пропускается.
+CACHE_FULL = "1"
 ALLOWED_ORIGINS = "https://krealgram.com,https://www.krealgram.com,https://krealgram.vercel.app"
 
 # Секрет DRIVE_KEY (необязателен) задаётся командой: npx wrangler secret put DRIVE_KEY
 # Custom domain (необязательно, нужен для надёжного Cache API):
-# routes = [{ pattern = "media.krealgram.com", custom_domain = true }]

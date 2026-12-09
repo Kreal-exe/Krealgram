@@ -12,7 +12,8 @@ const D_RE = new RegExp(`/d/(${ID_BODY})(?:[/?#=]|$)`);
 const GOOGLE_HOST_RE = /^https?:\/\/(?:drive\.google\.com|docs\.google\.com|drive\.usercontent\.google\.com|lh3\.googleusercontent\.com)\//i;
 const ANY_PROXY_RE = /\/api\/proxy-drive\//;
 
-const MEDIA_URL = (import.meta.env.VITE_MEDIA_URL || '').replace(/\/+$/, '');
+// Worker на Cloudflare (media.krealgram.com): прямые ссылки Drive браузер получает с 403, а Google режет частые запросы к расшаренным файлам
+const MEDIA_URL = (import.meta.env.VITE_MEDIA_URL || (import.meta.env.DEV ? '' : 'https://media.krealgram.com')).replace(/\/+$/, '');
 
 export const IMAGE_WIDTHS = { avatar: 150, avatarLarge: 400, feed: 1080, grid: 400 };
 

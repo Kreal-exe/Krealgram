@@ -1,7 +1,9 @@
 // krealgram-media: отдаёт файлы Google Drive по fileId с Range и кэшем Cloudflare.
 // GET https://<worker>/<fileId>[.mp4|.jpg|...]
-// Источник: Drive API (files/<id>?alt=media&key=), если задан секрет DRIVE_KEY,
-// иначе публичная ссылка drive.usercontent.google.com.
+// Источник: Drive API от имени владельца (OAuth: секреты GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
+// GOOGLE_REFRESH_TOKEN) — так Google не режет доступ к популярным расшаренным файлам, как это было
+// с публичными ссылками (для этого раньше и был прокси на бэкенде). Без секретов — DRIVE_KEY или
+// публичная ссылка drive.usercontent.google.com.
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -33,11 +35,60 @@ const TYPES = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
 };
 
-const source = (id, env, range) => {
+// access token владельца живёт ~1 ч; держим в памяти изолята и обновляем заранее
+let tokenCache = { value: '', exp: 0 };
+async function ownerToken(env) {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.GOOGLE_REFRESH_TOKEN) return '';
+  if (tokenCache.value && Date.now() < tokenCache.exp - 120000) return tokenCache.value;
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: env.GOOGLE_CLIENT_ID,
+      client_secret: env.GOOGLE_CLIENT_SECRET,
+      refresh_token: env.GOOGLE_REFRESH_TOKEN,
+      grant_type: 'refresh_token',
+    }),
+  });
+  if (!r.ok) return '';
+  const j = await r.json();
+  tokenCache = { value: j.access_token, exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
+  return tokenCache.value;
+}
+
+// С токеном владельца отдаём только файлы из папок Krealgram (ALLOWED_FOLDERS через запятую),
+// иначе по ID можно было бы достать любой личный файл с Drive.
+const folderOk = new Map(); // id -> true/false, на время жизни изолята
+async function inKrealgramFolder(id, env, token) {
+  if (folderOk.has(id)) return folderOk.get(id);
+  const allowed = String(env.ALLOWED_FOLDERS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (!allowed.length) return false;
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=parents,trashed&supportsAllDrives=true`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  let ok = false;
+  if (r.ok) {
+    const j = await r.json();
+    ok = !j.trashed && Array.isArray(j.parents) && j.parents.some((p) => allowed.includes(p));
+  }
+  if (folderOk.size > 5000) folderOk.clear();
+  folderOk.set(id, ok);
+  return ok;
+}
+
+const source = async (id, env, range) => {
+  const headers = range ? { Range: range } : {};
+  const token = await ownerToken(env);
+  if (token) {
+    if (await inKrealgramFolder(id, env, token)) return fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, {
+      headers: { ...headers, Authorization: `Bearer ${token}` },
+    });
+    // вне папок Krealgram: только публичная ссылка (личные файлы владельца так не достать)
+  }
   const url = env.DRIVE_KEY
     ? `https://www.googleapis.com/drive/v3/files/${id}?alt=media&key=${env.DRIVE_KEY}`
     : `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`;
-  return fetch(url, { headers: range ? { Range: range } : {} });
+  return fetch(url, { headers });
 };
 
 function out(resp, state, ext) {
