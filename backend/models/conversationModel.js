@@ -28,6 +28,11 @@ const messageSubSchema = new mongoose.Schema({
       type: String,
       required: false
     },
+    // ID файла в Google Drive: ставит только сервер при загрузке (B-07)
+    fileId: {
+      type: String,
+      required: false
+    },
     // Для видео YouTube
     youtubeId: {
       type: String,

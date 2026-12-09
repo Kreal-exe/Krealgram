@@ -54,16 +54,24 @@ googleDrive.initialize().catch((error) => {
 
 const app = express();
 const httpServer = http.createServer(app);
+// Разрешённые origin: localhost только вне production (B-44)
+const isProd = process.env.NODE_ENV === 'production';
+const prodOrigins = [
+  'https://krealgram.vercel.app',
+  'https://krealgram.com',
+  'https://www.krealgram.com',
+  'https://krealgram-backend.onrender.com'
+];
+const devOrigins = [
+  'http://localhost:4000',
+  'https://localhost:4000',
+  'http://127.0.0.1:4000'
+];
+const allowedOrigins = isProd ? prodOrigins : [...prodOrigins, ...devOrigins];
+
 const io = new Server(httpServer, {
   cors: {
-    origin: [
-      "http://localhost:4000",
-      "http://127.0.0.1:4000",
-      "https://krealgram.vercel.app",
-      "https://krealgram.com",
-      "https://www.krealgram.com",
-      "https://krealgram-backend.onrender.com"
-    ],
+    origin: allowedOrigins,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
     credentials: true
   }
@@ -71,31 +79,10 @@ const io = new Server(httpServer, {
 
 app.set('io', io);
 
-const whitelist = [
-  "http://localhost:4000",
-  "http://127.0.0.1:4000",
-  "http://localhost:3000",
-  "http://127.0.0.1:3000",
-  "https://krealgram.vercel.app",
-  "http://krealgram.vercel.app",
-  "https://krealgram.com",
-  "http://krealgram.com",
-  "https://www.krealgram.com",
-  "http://www.krealgram.com",
-  "https://krealgram-backend.onrender.com",
-  "krealgram.vercel.app",
-  "krealgram.com",
-  "www.krealgram.com"
-];
-
 // Настройки CORS
 const corsOptions = {
   origin: [
-    'http://localhost:4000', 
-    'https://localhost:4000', 
-    'https://krealgram.com',
-    'https://www.krealgram.com',
-    'https://krealgram-backend.onrender.com',
+    ...allowedOrigins.filter((o) => !o.includes('vercel.app')), // как было: vercel.app только у сокетов
     /\.krealgram\.com$/  // Поддержка поддоменов
   ],
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -104,10 +91,38 @@ const corsOptions = {
   optionsSuccessStatus: 200
 };
 
+// За прокси Render: корректные req.protocol / req.ip (B-21)
+app.set('trust proxy', 1);
+
+// Базовые заголовки безопасности без внешних пакетов (B-21)
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  next();
+});
+
+// gzip для JSON (B-21); пакет необязателен: без него сервер работает без сжатия
+try {
+  const compression = require('compression');
+  app.use(compression({
+    filter: (req, res) => {
+      const type = String(res.getHeader('Content-Type') || '');
+      if (type.includes('text/event-stream')) return false;
+      return compression.filter(req, res);
+    }
+  }));
+} catch (e) {
+  console.warn('[SERVER] compression не установлен, сжатие ответов отключено:', e.message);
+}
+
 app.use(cors(corsOptions));
 
-app.use(bodyParser.json({ limit: '50mb' }));
-app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
+// B-29: большое тело только для base64-аватара; остальное 1 МБ.
+// Загрузки файлов идут через multer (multipart) и от этих лимитов не зависят.
+app.use('/api/users/profile/avatar', bodyParser.json({ limit: '50mb' }));
+app.use(bodyParser.json({ limit: '1mb' }));
+app.use(bodyParser.urlencoded({ limit: '1mb', extended: true }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 app.get('/', (req, res) => {
@@ -115,35 +130,6 @@ app.get('/', (req, res) => {
 });
 
 // Убраны API `/api/token-status` и `/api/refresh-token` — токены обновляются вручную скриптом
-
-// Роут для обработки Google OAuth callback
-app.get('/auth/google/callback', (req, res) => {
-  const { code } = req.query;
-  
-  if (code) {
-    res.send(`
-      <html>
-        <head><title>Google Drive Authorization</title></head>
-        <body>
-          <h2>✅ Код авторизации получен!</h2>
-          <p>Код: <code>${code}</code></p>
-          <p>Теперь запустите в терминале:</p>
-          <pre>node simple-token.js "${code}"</pre>
-        </body>
-      </html>
-    `);
-  } else {
-    res.send(`
-      <html>
-        <head><title>Google Drive Authorization</title></head>
-        <body>
-          <h2>❌ Ошибка авторизации</h2>
-          <p>Код авторизации не получен.</p>
-        </body>
-      </html>
-    `);
-  }
-});
 
 const authRoutes = require('./routes/authRoutes');
 const postRoutes = require('./routes/postRoutes');
@@ -164,23 +150,9 @@ app.use('/api/likes', likeRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api/notifications', notificationRoutes);
 
-// Health check route
+// Health check route (B-34: только статус, без памяти и uptime)
 app.get('/health', (req, res) => {
-  const memoryUsage = process.memoryUsage();
-  const formatMemory = (bytes) => (bytes / 1024 / 1024).toFixed(2) + ' MB';
-
-  res.status(200).json({
-    status: 'healthy',
-    uptime: process.uptime(),
-    memoryUsage: {
-      rss: formatMemory(memoryUsage.rss),
-      heapTotal: formatMemory(memoryUsage.heapTotal),
-      heapUsed: formatMemory(memoryUsage.heapUsed),
-      external: formatMemory(memoryUsage.external),
-      arrayBuffers: formatMemory(memoryUsage.arrayBuffers)
-    },
-    timestamp: new Date().toISOString()
-  });
+  res.status(200).json({ status: 'ok' });
 });
 
 // System status route for monitoring
@@ -309,86 +281,6 @@ app.head('/api/proxy-drive/:id', async (req, res) => {
     res.send();
   } catch (err) {
     res.status(404).send();
-  }
-});
-
-// Тестовый endpoint для проверки видео
-app.get('/api/test-video/:fileId', async (req, res) => {
-  const fileId = req.params.fileId;
-  const drive = require('./config/googleDrive');
-  
-  try {
-    console.log(`[TEST-VIDEO] Тестируем видео файл ${fileId}`);
-    
-    // Получаем метаданные
-    const meta = await drive.drive.files.get({
-      fileId,
-      fields: 'name, mimeType, size'
-    });
-    
-    console.log(`[TEST-VIDEO] Метаданные:`, meta.data);
-    
-    // Загружаем первые 1024 байта для проверки
-    const testBuffer = await drive.drive.files.get({
-      fileId,
-      alt: 'media'
-    }, { 
-      responseType: 'arraybuffer',
-      headers: {
-        'Range': 'bytes=0-1023'
-      }
-    });
-    
-    console.log(`[TEST-VIDEO] Первые 1024 байта:`, testBuffer.data.byteLength);
-    console.log(`[TEST-VIDEO] Первые 16 байт:`, Buffer.from(testBuffer.data.slice(0, 16)).toString('hex'));
-    
-    res.json({
-      success: true,
-      metadata: meta.data,
-      testBytes: testBuffer.data.byteLength,
-      firstBytes: Buffer.from(testBuffer.data.slice(0, 16)).toString('hex')
-    });
-  } catch (error) {
-    console.error(`[TEST-VIDEO] Ошибка:`, error.message);
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Endpoint для получения метаданных файла
-app.get('/api/file-metadata/:fileId', async (req, res) => {
-  const fileId = req.params.fileId;
-  const drive = require('./config/googleDrive');
-  
-  try {
-    if (!drive.isInitialized) {
-      return res.status(500).json({ error: 'Google Drive not initialized' });
-    }
-
-    const meta = await drive.drive.files.get({
-      fileId,
-      fields: 'name, mimeType, size'
-    });
-    
-    // Исправляем кодировку имени файла
-    let fileName = meta.data.name || 'file';
-    try {
-      // Пытаемся исправить кодировку для кириллицы
-      if (fileName.includes('Ð')) {
-        fileName = decodeURIComponent(escape(fileName));
-      }
-    } catch (e) {
-      console.log(`[FILE-METADATA] Не удалось исправить кодировку для ${fileId}:`, e.message);
-    }
-    
-    res.json({
-      success: true,
-      fileName: fileName,
-      mimeType: meta.data.mimeType || 'application/octet-stream',
-      size: meta.data.size || 0
-    });
-  } catch (error) {
-    console.error(`[FILE-METADATA] Ошибка получения метаданных для ${fileId}:`, error.message);
-    res.status(404).json({ error: 'File not found' });
   }
 });
 
@@ -775,6 +667,9 @@ io.on('connection', async (socket) => {
     }
   });
 });
+
+// Общий обработчик ошибок (B-32)
+app.use(require('./middlewares/errorHandler'));
 
 const PORT = process.env.PORT || 3000;
 
