@@ -6,6 +6,23 @@ const sharp = require('sharp');
 const googleDrive = require('../config/googleDrive');
 const path = require('path');
 const fs = require('fs').promises;
+const { escapeRegex } = require('../utils/sanitize');
+
+// Белый список полей публичного профиля. followers/following нужны только для счётчиков
+// и isFollowedByCurrentUser, в ответ не попадают (см. PUBLIC_PROFILE_KEYS).
+const PROFILE_FIELDS = 'username avatar bio website fullName createdAt isOnline lastActive followers following posts';
+const PUBLIC_PROFILE_KEYS = [
+  '_id', 'username', 'avatar', 'bio', 'website', 'fullName', 'createdAt', 'isOnline', 'lastActive',
+  'posts', 'postsCount', 'followersCount', 'followingCount', 'isFollowedByCurrentUser'
+];
+
+const pickPublicProfile = (user) => {
+  const out = {};
+  for (const key of PUBLIC_PROFILE_KEYS) {
+    if (user[key] !== undefined) out[key] = user[key];
+  }
+  return out;
+};
 
 // @desc    Получение профиля пользователя по ID или username
 // @route   GET /api/users/:identifier
@@ -21,7 +38,7 @@ exports.getUserProfile = async (req, res) => {
     // Проверяем, является ли идентификатор валидным ObjectId
     if (mongoose.Types.ObjectId.isValid(identifier)) {
       user = await User.findById(identifier)
-        .select('-password -email')
+        .select(PROFILE_FIELDS)
         .populate({
             path: 'posts',
             select: 'image caption likes comments createdAt author videoData thumbnailUrl youtubeData mediaType videoUrl',
@@ -45,15 +62,15 @@ exports.getUserProfile = async (req, res) => {
       // Используем case-insensitive поиск
       
       // Сначала попробуем найти без populate
-      const basicUser = await User.findOne({ username: { $regex: new RegExp(`^${identifier}$`, 'i') } })
-        .select('-password -email')
+      const basicUser = await User.findOne({ username: { $regex: new RegExp(`^${escapeRegex(identifier)}$`, 'i') } })
+        .select(PROFILE_FIELDS)
         .lean();
       
       if (basicUser) {
         // Если пользователь найден, попробуем с populate
         try {
           user = await User.findById(basicUser._id)
-            .select('-password -email')
+            .select(PROFILE_FIELDS)
             .populate({
                 path: 'posts',
                 select: 'image caption likes comments createdAt author videoData thumbnailUrl youtubeData mediaType videoUrl',
@@ -103,14 +120,14 @@ exports.getUserProfile = async (req, res) => {
 
     if (!user) {
       // Дополнительная проверка существования пользователя с case-insensitive поиском
-      const userExists = await User.findOne({ username: { $regex: new RegExp(`^${identifier}$`, 'i') } }).select('_id');
+      const userExists = await User.findOne({ username: { $regex: new RegExp(`^${escapeRegex(identifier)}$`, 'i') } }).select('_id');
       
       if (userExists) {
         
         // Если пользователь существует, но populate не сработал, попробуем получить посты отдельно
         try {
           const basicUser = await User.findById(userExists._id)
-            .select('-password -email')
+            .select(PROFILE_FIELDS)
             .lean();
           
           if (basicUser) {
@@ -211,7 +228,7 @@ exports.getUserProfile = async (req, res) => {
 
     res.status(200).json({ 
       message: 'Профиль пользователя успешно получен',
-      user,
+      user: pickPublicProfile(user),
       pagination: {
         currentPage: parseInt(page),
         limit: parseInt(limit),
