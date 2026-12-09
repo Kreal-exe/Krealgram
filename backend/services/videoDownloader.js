@@ -1,45 +1,10 @@
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
-const { exec } = require('child_process');
 const axios = require('axios');
 const ffmpeg = require('fluent-ffmpeg');
-const axiosLib = require('axios');
 const googleDrive = require('../config/googleDrive');
 const { generateVideoThumbnail } = require('../utils/imageCompressor');
 const { forceCleanupAfterOperation } = require('../utils/tempCleanup');
-
-async function resolveYtDlpCommand() {
-  return new Promise((resolve) => {
-    exec('command -v yt-dlp', async (err, stdout) => {
-      if (!err && stdout && stdout.trim()) {
-        return resolve({ command: 'yt-dlp', argsPrefix: [] });
-      }
-      exec('python3 -m yt_dlp --version', async (pyErr) => {
-        if (!pyErr) {
-          return resolve({ command: 'python3', argsPrefix: ['-m', 'yt_dlp'] });
-        }
-        try {
-          const binDir = path.join(__dirname, '../temp');
-          const binPath = path.join(binDir, 'yt-dlp');
-          if (!fs.existsSync(binPath)) {
-            await fs.promises.mkdir(binDir, { recursive: true });
-            const url = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp';
-            const response = await axios.get(url, { responseType: 'arraybuffer', timeout: 20000 });
-            await fs.promises.writeFile(binPath, Buffer.from(response.data));
-            await fs.promises.chmod(binPath, 0o755);
-          }
-          if (fs.existsSync(binPath)) {
-            return resolve({ command: binPath, argsPrefix: [] });
-          }
-        } catch (e) {
-          console.log('⚠️ Не удалось скачать yt-dlp:', e.message);
-        }
-        return resolve(null);
-      });
-    });
-  });
-}
 
 // Функция для создания GIF-превью из видео
 const generateGifThumbnail = async (videoPath) => {
@@ -128,10 +93,6 @@ class VideoDownloader {
     if (url.includes('vk.com')) return 'vk';
     if (url.includes('twitter.com') || url.includes('x.com')) return 'twitter';
     return null;
-  }
-
-  getSupportedPlatforms() {
-    return ['youtube', 'tiktok', 'instagram'];
   }
 
   async extractTikTokVideoAPI(url) {
@@ -421,120 +382,6 @@ class VideoDownloader {
       default:
         throw new Error(`Platform ${platform} not supported for download`);
     }
-  }
-
-  async getVideoInfo(url) {
-    return new Promise((resolve, reject) => {
-      const start = async () => {
-        const resolved = await resolveYtDlpCommand();
-        if (!resolved) {
-          return reject(new Error('yt-dlp not available in environment'));
-        }
-        const { command, argsPrefix } = resolved;
-        const ytDlp = spawn(command, [
-          ...argsPrefix,
-          '--print', '%(title)s|%(uploader)s|%(duration)s|%(view_count)s|%(description)s',
-          url
-        ]);
-
-        let output = '';
-        let errorOutput = '';
-
-        ytDlp.stdout.on('data', (data) => {
-          output += data.toString();
-        });
-
-        ytDlp.stderr.on('data', (data) => {
-          errorOutput += data.toString();
-        });
-
-        ytDlp.on('error', (err) => {
-          reject(new Error(`yt-dlp not available: ${err.message}`));
-        });
-
-        ytDlp.on('close', (code) => {
-          if (code === 0) {
-            const parts = output.trim().split('|');
-            const title = parts[0] || '';
-            const uploader = parts[1] || '';
-            const duration = parts[2] || '';
-            const viewCount = parts[3] || '';
-            // Описание может содержать символы |, поэтому соединяем остаток обратно
-            const description = parts.length > 4 ? parts.slice(4).join('|') : '';
-            resolve({
-              title: title || 'Unknown Title',
-              uploader: uploader || 'Unknown Uploader',
-              duration: parseInt(duration) || 0,
-              viewCount: parseInt(viewCount) || 0,
-              description: description || ''
-            });
-          } else {
-            reject(new Error(`yt-dlp failed: ${errorOutput}`));
-          }
-        });
-      };
-      start();
-    });
-  }
-
-  async downloadVideoFile(url, outputPath) {
-    return new Promise((resolve, reject) => {
-      const start = async () => {
-        const resolved = await resolveYtDlpCommand();
-        if (!resolved) {
-          return reject(new Error('yt-dlp not available in environment'));
-        }
-        const { command, argsPrefix } = resolved;
-        const ytDlp = spawn(command, [
-          ...argsPrefix,
-          '-f', 'best[height<=720]',
-          '-o', outputPath,
-          url
-        ]);
-
-        let errorOutput = '';
-
-        ytDlp.stderr.on('data', (data) => {
-          errorOutput += data.toString();
-        });
-
-        ytDlp.on('error', (err) => {
-          reject(new Error(`yt-dlp not available: ${err.message}`));
-        });
-
-        ytDlp.on('close', async (code) => {
-          if (code === 0) {
-            try {
-              const files = await fs.promises.readdir(this.tempDir);
-              const videoFile = files.find(file => file.startsWith(path.basename(outputPath, '.%(ext)s')));
-              if (videoFile) {
-                resolve(path.join(this.tempDir, videoFile));
-              } else {
-                reject(new Error('Downloaded file not found'));
-              }
-            } catch (error) {
-              reject(error);
-            }
-          } else {
-            reject(new Error(`yt-dlp download failed: ${errorOutput}`));
-          }
-        });
-      };
-      start();
-    });
-  }
-
-  async cleanup(filePath) {
-    try {
-      await fs.promises.unlink(filePath);
-      console.log('🗑️ Temporary file cleaned up');
-    } catch (error) {
-      console.warn('⚠️ Failed to cleanup temporary file:', error.message);
-    }
-  }
-
-  generateVideoId() {
-    return `video_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
   }
 }
 

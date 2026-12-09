@@ -5,7 +5,6 @@ import Sidebar from './components/Sidebar/Sidebar';
 import MobileNavigation from './components/Navigation/MobileNavigation';
 import GuestPageShell from './components/Guest/GuestPageShell';
 import { API_URL, LOCAL_URL, REMOTE_URL, checkAndSetApiUrl } from './config';
-import { checkProxyStatus } from './utils/imageUtils';
 import './App.css';
 
 // Маршруты грузятся по требованию: гость в ленте не скачивает чат, создание поста и профиль
@@ -149,11 +148,6 @@ const App = () => {
             setUser(userData.user);
             localStorage.setItem('user', JSON.stringify(userData.user));
             fetchUnreadCount(token);
-            
-            // Проверяем состояние прокси и инициализируем кэш аватаров
-            setTimeout(async () => {
-              await checkProxyStatus();
-            }, 1000);
           })
           .catch(error => {
             localStorage.removeItem('token');

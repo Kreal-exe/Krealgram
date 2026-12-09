@@ -8,95 +8,18 @@ const mongoose = require('mongoose');
 // KG2 #2: id только строкой-ObjectId (не объект {"$ne":null} из тела запроса)
 const isValidId = (id) => typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id) && mongoose.isValidObjectId(id); // 24 hex: isValidObjectId сам пропускает любую строку из 12 символов
 
-// @desc    Добавление комментария к посту (postId в теле запроса)
-// @route   POST /api/comments
-// @access  Private
-exports.addComment = async (req, res) => {
+// B-38: общая реализация для двух роутов; различается только источник postId и текст ответа 400 на плохой id.
+const createComment = async (req, res, postId, invalidIdMessage) => {
   let session = null;
   try {
     session = await mongoose.startSession(); // Для транзакции
     session.startTransaction();
-    const { postId, text } = req.body;
-    const userId = req.user.id;
-
-    if (!postId || !isValidId(postId)) {
-      await session.abortTransaction();
-      return res.status(400).json({ message: 'ID post is required.' });
-    }
-
-    if (typeof text !== 'string' || text.trim() === '') {
-      await session.abortTransaction();
-      return res.status(400).json({ message: 'Comment text cannot be empty.' });
-    }
-
-    const post = await Post.findById(postId).session(session);
-    if (!post) {
-      await session.abortTransaction();
-      return res.status(404).json({ message: 'Post not found.' });
-    }
-
-    const comment = new Comment({
-      post: postId,
-      user: userId,
-      text: text.trim()
-    });
-
-    const savedComment = await comment.save({ session });
-
-    // Добавляем комментарий в массив комментариев поста
-    post.comments.push(savedComment._id);
-    await post.save({ session });
-
-    // Добавляем комментарий в массив комментариев пользователя (автора комментария)
-    await User.findByIdAndUpdate(userId, { $push: { comments: savedComment._id } }, { session });
-    
-    // Создаем уведомление для автора поста, если комментирует не он сам
-    if (post.author.toString() !== userId.toString()) {
-      await addNotification(post.author, {
-        sender: userId,
-        type: 'comment',
-        post: postId,
-        comment: savedComment._id
-      });
-    }
-
-    await session.commitTransaction();
-
-    // Для ответа популяризуем автора комментария
-    const populatedComment = await Comment.findById(savedComment._id).populate('user', 'username avatar');
-
-    res.status(201).json({
-      message: 'Comment added successfully',
-      comment: populatedComment
-    });
-
-  } catch (error) {
-    if (session && session.inTransaction()) await session.abortTransaction();
-    console.error('Error adding comment:', error);
-    if (error.name === 'ValidationError') {
-        return res.status(400).json({ message: `Validation Error: ${error.message}` });
-    }
-    res.status(500).json({ message: 'Server error while adding comment.', error: safeError(error) });
-  } finally {
-    if (session) session.endSession();
-  }
-};
-
-// @desc    Добавление комментария к посту (postId в параметрах)
-// @route   POST /api/comments/:postId
-// @access  Private
-exports.addCommentToPost = async (req, res) => {
-  let session = null;
-  try {
-    session = await mongoose.startSession(); // Для транзакции
-    session.startTransaction();
-    const { postId } = req.params;
     const { text } = req.body;
     const userId = req.user.id;
 
     if (!isValidId(postId)) {
       await session.abortTransaction();
-      return res.status(400).json({ message: 'Invalid post ID.' });
+      return res.status(400).json({ message: invalidIdMessage });
     }
 
     if (typeof text !== 'string' || text.trim() === '') {
@@ -156,6 +79,16 @@ exports.addCommentToPost = async (req, res) => {
     if (session) session.endSession();
   }
 };
+
+// @desc    Добавление комментария к посту (postId в теле запроса)
+// @route   POST /api/comments
+// @access  Private
+exports.addComment = (req, res) => createComment(req, res, req.body.postId, 'ID post is required.');
+
+// @desc    Добавление комментария к посту (postId в параметрах)
+// @route   POST /api/comments/:postId
+// @access  Private
+exports.addCommentToPost = (req, res) => createComment(req, res, req.params.postId, 'Invalid post ID.');
 
 // @desc    Удаление комментария
 // @route   DELETE /api/comments/:commentId

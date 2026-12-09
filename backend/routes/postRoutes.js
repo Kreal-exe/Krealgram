@@ -5,66 +5,6 @@ const authMiddleware = require('../middlewares/authMiddleware');
 const optionalAuth = authMiddleware.optionalAuth;
 const { upload, uploadToGoogleDrive } = require('../middlewares/uploadMiddleware'); // Google Drive middleware
 
-// Создаем гибкий middleware для опциональной загрузки файлов
-const optionalUpload = (req, res, next) => {
-  // Проверяем content-type
-  const contentType = req.headers['content-type'] || '';
-  
-  // Если это multipart/form-data
-  if (contentType.includes('multipart/form-data')) {
-    // Используем multer middleware для Google Drive
-    upload.single('image')(req, res, async (err) => {
-      if (err) {
-        console.error('Multer upload error:', err);
-        
-        // Обработка ошибок Multer
-        if (err.code === 'LIMIT_FILE_SIZE') {
-          return res.status(400).json({ 
-            message: 'File too large. Maximum size is 100MB.',
-            error: err.message 
-          });
-        }
-        
-        if (err.message && err.message.includes('Unsupported file type')) {
-          return res.status(400).json({ 
-            message: 'Unsupported file type. Please upload images (JPEG, PNG, GIF, WebP, HEIC) or videos (MP4, WebM, MOV) only.', 
-            error: err.message 
-          });
-        }
-        
-        // Если ошибка multer но есть videoUrl, игнорируем ошибку
-        if (req.body && req.body.videoUrl) {
-          return next();
-        }
-        
-        console.error('Multer upload error:', err);
-        return res.status(400).json({ 
-          message: 'Error processing file. Please try again.',
-          error: err.message 
-        });
-      }
-      
-      // Если файл есть, загружаем на Google Drive
-      if (req.file) {
-        try {
-          await uploadToGoogleDrive(req, res, next);
-        } catch (uploadError) {
-          console.error('Google Drive upload error:', uploadError);
-          return res.status(500).json({ 
-            message: 'Failed to upload file to Google Drive',
-            error: uploadError.message 
-          });
-        }
-      } else {
-        next();
-      }
-    });
-  } else {
-    // Для обычных JSON запросов просто переходим дальше
-    next();
-  }
-};
-
 // @route   POST api/posts
 // @desc    Создать новый пост
 // @access  Public (auth optional for personalized data)

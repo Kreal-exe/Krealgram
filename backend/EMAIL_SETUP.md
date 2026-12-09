@@ -23,7 +23,7 @@ Add these variables to your `.env` file:
 EMAIL_USER=your-email@gmail.com
 EMAIL_PASSWORD=your-app-password
 FRONTEND_URL=https://krealgram.com
-BACKEND_URL=https://krealgram-backend.onrender.com
+BACKEND_URL=<адрес бэкенда, см. DEPLOY.md>
 ```
 
 ### 2. Gmail App Password Setup

@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 
 require('dotenv').config();
-const { OAuth2Client } = require('google-auth-library');
 const { google } = require('googleapis');
-const axios = require('axios');
+const OAuth2Client = google.auth.OAuth2;
 const fs = require('fs').promises;
 const path = require('path');
 const http = require('http');
@@ -18,8 +17,6 @@ const SCOPES = [
 
 const CONFIG = {
   ENV_PATH: path.join(__dirname, '..', '.env'),
-  RENDER_API_KEY: process.env.RENDER_API_KEY,
-  RENDER_SERVICE_ID: process.env.RENDER_SERVICE_ID,
   CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
   CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET
 };
@@ -106,45 +103,7 @@ async function updateEnvFile(updates) {
   console.log('✅ Локальный .env обновлен');
 }
 
-async function updateRenderEnv(tokens) {
-  try {
-    await axios.put(
-      `https://api.render.com/v1/services/${CONFIG.RENDER_SERVICE_ID}/env-vars`,
-      [
-        { key: 'GOOGLE_DRIVE_REFRESH_TOKEN', value: tokens.refresh_token },
-        { key: 'GOOGLE_DRIVE_ACCESS_TOKEN', value: tokens.access_token }
-      ],
-      { headers: { 'Authorization': `Bearer ${CONFIG.RENDER_API_KEY}` } }
-    );
-    console.log('✅ Переменные окружения Render обновлены');
-    return true;
-  } catch (error) {
-    console.error('❌ Ошибка обновления Render:', error.response?.data || error.message);
-    return false;
-  }
-}
-
-async function deployRender() {
-  try {
-    const response = await axios.post(
-      `https://api.render.com/v1/services/${CONFIG.RENDER_SERVICE_ID}/deploys`,
-      {},
-      { headers: { 'Authorization': `Bearer ${CONFIG.RENDER_API_KEY}` } }
-    );
-    console.log('🚀 Новый деплой запущен:', response.data.id);
-    return true;
-  } catch (error) {
-    console.error('❌ Ошибка деплоя:', error.response?.data || error.message);
-    return false;
-  }
-}
-
 async function main() {
-  if (!CONFIG.RENDER_API_KEY || !CONFIG.RENDER_SERVICE_ID) {
-    console.error('❌ Отсутствуют RENDER_API_KEY или RENDER_SERVICE_ID');
-    return;
-  }
-
   try {
     const oauth2Client = new OAuth2Client(CONFIG.CLIENT_ID, CONFIG.CLIENT_SECRET);
     let tokens;
@@ -172,11 +131,7 @@ async function main() {
       GOOGLE_DRIVE_ACCESS_TOKEN: tokens.access_token
     });
 
-    if (await updateRenderEnv(tokens)) {
-      await deployRender();
-    }
-
-    console.log('✅ Все операции успешно завершены');
+    console.log('✅ Токены записаны в backend/.env. Для деплоя перенесите GOOGLE_DRIVE_REFRESH_TOKEN в переменные хостинга вручную (см. DEPLOY.md).');
   } catch (error) {
     console.error('❌ Ошибка:', error.message);
   }

@@ -1,8 +1,8 @@
-# 🚀 Быстрый запуск Instagram Clone
+# Быстрый запуск Krealgram (локально)
 
 ## Backend (порт 3000)
 ```bash
-cd backend-2
+cd backend
 npm install
 npm start
 ```
@@ -10,36 +10,22 @@ npm start
 ## Frontend (порт 4000)
 ```bash
 cd frontend
-npm install  
+npm install
 npm start
 ```
 
-### Или используйте скрипты:
+Оба сразу из корня: `npm run start-all` (или `./start-all.sh`).
 
-**Backend:**
-```bash
-cd backend-2 && chmod +x start.sh && ./start.sh
-```
-
-**Frontend:**
-```bash
-cd frontend && ./start.sh
-```
-
-## 🌐 Доступ
+## Доступ
 - Frontend: http://localhost:4000
 - Backend API: http://localhost:3000
 
-## ✅ Исправленные проблемы:
-- ❌ Ошибка "Objects are not valid as a React child" в сообщениях - исправлено
-- ❌ Дата поста без стилей - исправлено, теперь под описанием
-- ❌ Черные рамки в модальных окнах - исправлено
-- ❌ Проблемы с пересылкой сообщений - исправлено
-
-## 📝 Переменные окружения:
-Создайте файл `.env` в backend-2:
+## Переменные окружения
+Файл `.env` в `backend/` — полный список и значения для продакшена в [DEPLOY.md](DEPLOY.md). Минимум для локального запуска:
 ```
 JWT_SECRET=your_secret_key
-MONGO_URI=mongodb://localhost:27017/instagram_clone
+MONGO_URI=mongodb://localhost:27017/krealgram
 PORT=3000
-``` 
+```
+
+Деплой (хостинг, домен, переменные) — только по [DEPLOY.md](DEPLOY.md).

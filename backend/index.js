@@ -2,17 +2,13 @@ require('dotenv').config(); // Загружаем переменные окру�
 
 const express = require('express');
 const mongoose = require('mongoose');
-const dotenv = require('dotenv');
 const cors = require('cors');
 const path = require('path');
 const http = require('http');
 const { Server } = require('socket.io');
-const bodyParser = require('body-parser');
 const connectDB = require('./config/db');
 const { startUserStatusUpdater } = require('./utils/userStatusUpdater');
 const { resetAllUsersToOffline } = require('./utils/resetUserStatuses');
-// Отключаем авто-рефрешер: оставляем только ручной скрипт refreshtoken-updater.js
-// const tokenAutoRefresher = require('./utils/tokenAutoRefresher');
 require('./utils/tempCleanup'); // Автоматическая очистка temp папок
 
 // Уменьшаем количество логов
@@ -125,9 +121,9 @@ app.use(cors(corsOptions));
 
 // B-29: большое тело только для base64-аватара; остальное 1 МБ.
 // Загрузки файлов идут через multer (multipart) и от этих лимитов не зависят.
-app.use('/api/users/profile/avatar', bodyParser.json({ limit: '50mb' }));
-app.use(bodyParser.json({ limit: '1mb' }));
-app.use(bodyParser.urlencoded({ limit: '1mb', extended: true }));
+app.use('/api/users/profile/avatar', express.json({ limit: '50mb' }));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ limit: '1mb', extended: true }));
 
 app.get('/', (req, res) => {
   res.send('Krealgram API is working!');
