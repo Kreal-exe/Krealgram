@@ -117,3 +117,8 @@ uploads/
 fix-*.sh
 fix-*.js 
 .vercel
+
+# локальное
+*.nosync
+.claude/settings.local.json
+.claude/worktrees/

@@ -1,0 +1,34 @@
+#!/bin/sh
+# bmad-team: ворота пуша (AD-V7-18). Пуш в main — только с зелёными e2e на пушимом коммите:
+# .e2e-pass == пушимый sha И заметка `git notes --ref=e2e` на нём начинается с «pass» (их пишет scripts/bmad-gates/e2e-mark.sh).
+# Заметки refs/notes/e2e хук НЕ пушит (у хука нет знания про --dry-run): их отправляет e2e-mark.sh.
+# Обход на время, пока нет серверных ворот (SL1b): BMAD_GATE_BYPASS=1 BMAD_GATE_BYPASS_REASON="<зачем>" git push …
+# Строка пишется в _bmad-output/gate-bypass.log (файл коммитится, это аудит); не записалась — пуш отклонён.
+REMOTE=$1
+TOP=$(git rev-parse --show-toplevel)
+CHECK=0; BAD=""
+while read -r LREF LSHA RREF RSHA; do
+  [ "$RREF" = "refs/heads/main" ] || continue
+  expr "$LSHA" : '0*$' >/dev/null && continue
+  CHECK=1
+  MARK=$(cat "$TOP/.e2e-pass" 2>/dev/null)
+  NOTE=$(git notes --ref=e2e show "$LSHA" 2>/dev/null)
+  if [ "$MARK" != "$LSHA" ]; then BAD="$LSHA: .e2e-pass = «${MARK:-нет}»"; break; fi
+  case "$NOTE" in pass*) ;; *) BAD="$LSHA: нет заметки pass в refs/notes/e2e"; break;; esac
+done
+[ "$CHECK" = 1 ] || exit 0
+[ -z "$BAD" ] && exit 0
+if [ "$BMAD_GATE_BYPASS" = 1 ]; then
+  LOG="$TOP/_bmad-output/gate-bypass.log"
+  STAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  LINE="$STAMP $(git config user.name)@$(whoami) remote=$REMOTE $BAD причина: ${BMAD_GATE_BYPASS_REASON:-не указана}"
+  if mkdir -p "$TOP/_bmad-output" 2>/dev/null && echo "$LINE" >> "$LOG" 2>/dev/null && [ "$(tail -n1 "$LOG" 2>/dev/null)" = "$LINE" ]; then
+    echo "pre-push: обход BMAD_GATE_BYPASS записан в _bmad-output/gate-bypass.log" >&2
+    exit 0
+  fi
+  echo "pre-push: не удалось записать обход в $LOG — пуш отклонён." >&2
+  exit 1
+fi
+echo "pre-push: пуш в main отклонён — e2e не прогнаны зелёными на пушимом коммите ($BAD)." >&2
+echo "Запусти: sh scripts/bmad-gates/e2e-mark.sh (AD-V7-18)." >&2
+exit 1
