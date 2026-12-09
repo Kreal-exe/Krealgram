@@ -38,7 +38,8 @@ export const imageSrc = (value, width = IMAGE_WIDTHS.feed) => {
   const s = asString(value);
   if (!s) return '';
   const id = driveFileId(s);
-  if (id) return `https://lh3.googleusercontent.com/d/${id}=w${Math.round(width) || IMAGE_WIDTHS.feed}`;
+  // -rw: CDN отдаёт WebP; без него анимированный WebP-превью перекодируется в тяжёлый GIF (2 МБ вместо 0,3)
+  if (id) return `https://lh3.googleusercontent.com/d/${id}=w${Math.round(width) || IMAGE_WIDTHS.feed}-rw`;
   if (isExternalUrl(s)) return s;
   if (isStaticPath(s)) return s; // статика фронта (/default-avatar.png)
   return '';
