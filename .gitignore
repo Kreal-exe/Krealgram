@@ -122,3 +122,9 @@ fix-*.js
 *.nosync
 .claude/settings.local.json
 .claude/worktrees/
+
+# Любые копии .env, включая дубли iCloud/Finder вида ".env 2" (так ключи и утекли в 2025)
+.env*
+**/.env*
+!.env.example
+!**/.env.example
