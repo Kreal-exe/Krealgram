@@ -39,7 +39,7 @@ exports.searchUsers = async (req, res) => {
     }
 
     const users = await User.find(userFilter)
-    .select('username avatar bio followers following') // Выбираем только необходимые поля
+    .select('username avatar bio') // Выбираем только необходимые поля (KG2 #4: без массивов followers/following)
     .skip(skip)
     .limit(limitNum)
     .lean();
@@ -79,7 +79,7 @@ exports.searchAll = async (req, res) => {
     const regex = new RegExp(escapeRegex(searchQuery), 'i');
 
     const usersPromise = User.find({ username: regex })
-      .select('username avatar bio followers following')
+      .select('username avatar bio')
       .limit(parseLimit(userLimit, 10))
       .lean();
 

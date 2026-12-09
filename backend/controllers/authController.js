@@ -172,11 +172,20 @@ exports.getCurrentUser = async (req, res) => {
   if (!req.user) {
     return res.status(401).json({ message: 'User is not authenticated or token is invalid.' });
   }
-  // User has already been fetched from DB in authMiddleware and does not contain the password
-  res.status(200).json({ 
-    valid: true,
-    user: req.user 
-  });
+  // authMiddleware грузит узкий документ (B-17); /me отдаёт прежний полный вид пользователя
+  try {
+    const fullUser = await User.findById(req.user._id);
+    if (!fullUser) {
+      return res.status(401).json({ message: 'User is not authenticated or token is invalid.' });
+    }
+    res.status(200).json({
+      valid: true,
+      user: fullUser
+    });
+  } catch (error) {
+    console.error('getCurrentUser error:', error);
+    res.status(500).json({ message: 'A server error occurred.', error: error.message });
+  }
 };
 
 // @desc    Request password reset
@@ -342,7 +351,12 @@ exports.resendVerification = async (req, res) => {
       user.emailVerificationExpires = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
       await user.save();
 
-      await sendEmailVerificationEmail(user.email, verificationToken, user.username);
+      // Ошибка письма не должна давать 500: иначе по статусу видно, что адрес зарегистрирован
+      try {
+        await sendEmailVerificationEmail(user.email, verificationToken, user.username);
+      } catch (mailError) {
+        console.error('Error sending verification email (resend):', mailError && mailError.message);
+      }
     }
 
     res.status(200).json({ message: RESEND_VERIFICATION_MESSAGE });

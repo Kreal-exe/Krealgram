@@ -12,6 +12,12 @@ const googleDrive = require('../config/googleDrive');
 const UniversalThumbnailGenerator = require('../utils/universalThumbnailGenerator');
 const GoogleDriveFileManager = require('../utils/googleDriveFileManager');
 const { forceCleanupAfterOperation } = require('../utils/tempCleanup');
+const mongoose = require('mongoose');
+const Comment = require('../models/commentModel');
+const UserNotifications = require('../models/notificationModel');
+
+// KG2 #2: id из params/тела — только строка-ObjectId, не объект вида {"$ne":null}
+const isValidId = (id) => typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id) && mongoose.isValidObjectId(id); // 24 hex: isValidObjectId сам пропускает любую строку из 12 символов
 
 // Декодирование HTML сущностей и числовых ссылок
 function decodeHtmlEntities(input) {
@@ -315,7 +321,10 @@ exports.getPostById = async (req, res) => {
   try {
     const postId = req.params.id;
     const currentUserId = req.user?.id; // ID of the current user
-    
+
+    if (!isValidId(postId)) {
+      return res.status(400).json({ message: 'Invalid post ID.' });
+    }    
     const post = await Post.findById(postId)
       .populate('author', 'username avatar') // Author data
       .populate({
@@ -398,6 +407,9 @@ exports.updatePost = async (req, res) => {
   try {
     const postId = req.params.id;
     const { caption } = req.body;
+    if (!isValidId(postId)) {
+      return res.status(400).json({ message: 'Invalid post ID.' });
+    }
     const userId = req.user.id;
 
     if (caption === undefined) {
@@ -452,6 +464,9 @@ exports.deletePost = async (req, res) => {
     const userId = req.user.id;
 
     // Находим пост
+    if (!isValidId(postId)) {
+      return res.status(400).json({ message: 'Invalid post ID.' });
+    }
     const post = await Post.findById(postId);
 
     if (!post) {
@@ -500,14 +515,29 @@ exports.deletePost = async (req, res) => {
     // Удаляем пост из базы данных
     await Post.findByIdAndDelete(postId);
 
-    // Обновляем пользователя - удаляем ссылку на пост и уменьшаем счетчик
-    await User.findByIdAndUpdate(
-      userId, 
-      { 
-        $pull: { posts: postId }, 
-        $inc: { postsCount: -1 } 
+    // Обновляем пользователя - удаляем ссылку на пост
+    await User.findByIdAndUpdate(userId, { $pull: { posts: postId } });
+
+    // B-35: каскад только по postId удаляемого поста — комментарии, лайки, уведомления
+    try {
+      const commentIds = (post.comments || []);
+      await Comment.deleteMany({ post: postId });
+      await Like.deleteMany({ post: postId });
+      if (commentIds.length > 0) {
+        await User.updateMany({ comments: { $in: commentIds } }, { $pull: { comments: { $in: commentIds } } });
       }
-    );
+      await User.updateMany({ likes: postId }, { $pull: { likes: postId } });
+      const postObjectId = new mongoose.Types.ObjectId(postId);
+      await UserNotifications.updateMany(
+        { 'notifications.post': postObjectId },
+        [
+          { $set: { notifications: { $filter: { input: '$notifications', cond: { $ne: ['$$this.post', postObjectId] } } } } },
+          { $set: { unreadCount: { $size: { $filter: { input: '$notifications', cond: { $eq: ['$$this.read', false] } } } } } }
+        ]
+      );
+    } catch (cascadeError) {
+      console.error('[POST_DELETE] Ошибка каскадной очистки:', cascadeError);
+    }
 
     res.status(200).json({ 
       message: 'Post deleted successfully',
@@ -534,7 +564,10 @@ exports.getUserPosts = async (req, res) => {
     const skip = (page - 1) * limit;
 
     // Check if the user exists (optional, but useful)
-    const userExists = await User.findById(userId);
+    if (!isValidId(userId)) {
+      return res.status(400).json({ message: 'Invalid user ID.' });
+    }
+    const userExists = await User.findById(userId).select('username').lean();
     if (!userExists) {
       return res.status(404).json({ message: 'User not found.' });
     }
@@ -615,6 +648,9 @@ exports.getPostLikes = async (req, res) => {
     const { postId } = req.params;
 
     // Check if the post exists (optional, but improves the response)
+    if (!isValidId(postId)) {
+      return res.status(400).json({ message: 'Invalid post ID.' });
+    }
     const postExists = await Post.findById(postId).select('_id').lean();
     if (!postExists) {
       return res.status(404).json({ message: 'Post not found.' });
@@ -734,6 +770,9 @@ exports.getUserVideos = async (req, res) => {
   try {
     const { userId } = req.params;
     const vPage = parsePage(req.query.page);
+    if (!isValidId(userId)) {
+      return res.status(400).json({ message: 'Invalid user ID.' });
+    }
     const vLimit = parseLimit(req.query.limit, 50);
 
     const userVideos = await Post.find({
