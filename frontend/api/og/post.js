@@ -44,6 +44,24 @@ const toAbsoluteUrl = (value, backendOrigin) => {
   return `${backendOrigin.replace(/\/$/, '')}/${cleaned}`;
 };
 
+/**
+ * Google Drive image -> direct CDN URL (lh3), 1200 px wide for link previews.
+ * @param {string|null|undefined} value
+ * @returns {string|null}
+ */
+const toDriveImageUrl = (value) => {
+  if (typeof value !== 'string') return null;
+  if (!/^https?:\/\/(?:drive\.google\.com|docs\.google\.com|drive\.usercontent\.google\.com|lh3\.googleusercontent\.com)\//i.test(value)
+    && !/\/api\/proxy-drive\//.test(value)) {
+    return null;
+  }
+  const match =
+    value.match(/[?&]id=([A-Za-z0-9_-]{20,64})/) ||
+    value.match(/\/(?:file\/)?d\/([A-Za-z0-9_-]{20,64})/) ||
+    value.match(/\/api\/proxy-drive\/([A-Za-z0-9_-]{20,64})/);
+  return match ? `https://lh3.googleusercontent.com/d/${match[1]}=w1200` : null;
+};
+
 const isBotRequest = (req) => {
   const userAgent = req.headers['user-agent'] || '';
   if (BOT_USER_AGENT_REGEX.test(userAgent)) {
@@ -130,7 +148,7 @@ const handler = async (req, res) => {
 
   const imageUrl =
     imageCandidates
-      .map((item) => toAbsoluteUrl(item, backendOrigin))
+      .map((item) => toDriveImageUrl(item) || toAbsoluteUrl(item, backendOrigin))
       .find(Boolean) || `${frontendOrigin.replace(/\/$/, '')}/logo.png`;
 
   const videoCandidates = [

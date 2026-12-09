@@ -5,30 +5,15 @@ import ShareModal from '../Post/ShareModal';
 import EditPostModal from '../Post/EditPostModal';
 import PostModal from '../Post/PostModal';
 import ImageModal from '../common/ImageModal';
-import { processMediaUrl } from '../../utils/urlUtils';
 import { getImageUrl, getAvatarUrl } from '../../utils/imageUtils';
-import { getProfileGifThumbnail, createYouTubeData } from '../../utils/videoUtils';
+import { createYouTubeData, getPostPreviewSrc } from '../../utils/videoUtils';
 import videoManager from '../../utils/videoManager';
 import { API_URL } from '../../config';
 import { formatLastSeen } from '../../utils/timeUtils';
 import './Profile.css';
 
-// Функция для получения превью поста
-const getPostThumbnail = (post) => {
-  // Используем ту же логику, что и в уведомлениях
-  const urls = [
-    post.thumbnailUrl,
-    post.imageUrl,
-    post.image,
-    post.youtubeData?.thumbnailUrl,
-    post.preview,
-    post.gifPreview,
-    '/default-post-placeholder.png'
-  ].filter(Boolean);
-
-  // Используем getImageUrl как в уведомлениях
-  return getImageUrl(urls[0]);
-};
+// Функция для получения превью поста (сетка профиля — 400)
+const getPostThumbnail = (post) => getPostPreviewSrc(post, 400);
 
 // Mobile navigation component
 const MobileBottomNav = ({ user }) => {
@@ -67,7 +52,7 @@ const MobileBottomNav = ({ user }) => {
         </svg>
       </Link>
       <Link to={`/profile/${user?.username}`} className="nav-item">
-        <img
+        <img loading="lazy" decoding="async"
           src={getAvatarUrl(user?.avatar)}
           alt="Profile"
           className="nav-avatar"
@@ -195,7 +180,7 @@ const FollowersModal = ({ isOpen, onClose, title, users, loading, currentUser, o
                 <div className="follower-content">
                   {user.username ? (
                     <Link to={getProfilePath(user.username)} onClick={onClose} className="follower-link">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={getAvatarUrl(user.avatar)}
                         alt={user.username}
                         className="follower-avatar"
@@ -827,20 +812,6 @@ const Profile = ({ user: currentUserProp, isGuest = false, onRequireAuth }) => {
       });
   }, [username, currentUserProp]);
 
-  useEffect(() => {
-    // Video preloading system:
-    // 1. FeedVideoPreloader - предзагружает видео для первых 10 постов в ленте
-    // 2. VideoStoriesPreloader - предзагружает следующие 2 видео в stories
-    // 3. VideoPreloader - предзагружает отдельные видео с приоритетом
-    // 4. useVideoPreloader hook - для кастомной предзагрузки
-    // 
-    // Система оптимизирована для:
-    // - Safari (более агрессивная предзагрузка)
-    // - Мобильных устройств (ограниченная предзагрузка)
-    // - Производительности (очистка через 30 секунд)
-    // - YouTube видео (предзагрузка thumbnails)
-  }, [profile]);
-
   if (loadingProfile) {
     return <div className="profile-loading">Loading profile...</div>;
   }
@@ -854,7 +825,7 @@ const Profile = ({ user: currentUserProp, isGuest = false, onRequireAuth }) => {
       <div className="profile-container">
         <div className="profile-header">
           <div className="profile-avatar" onClick={openAvatarModal}>
-            <img
+            <img loading="lazy" decoding="async"
               src={getAvatarUrl(profile.user.avatar)}
               alt={`${profile.user.username}'s avatar`} 
             />

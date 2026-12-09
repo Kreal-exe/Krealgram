@@ -1,6 +1,17 @@
-import { processMediaUrl } from './urlUtils';
+import { imageSrc, IMAGE_WIDTHS } from './mediaUrl';
 
 // Утилиты для работы с видео
+
+const VIDEO_PLACEHOLDER = '/video-placeholder.svg';
+const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v)(?:[?#]|$)/i;
+
+// Видео-пост: ролик лежит в поле image/imageUrl, поэтому его нельзя брать как картинку (F-04)
+export const isVideoPost = (post) => {
+  if (!post) return false;
+  if (post.mediaType === 'video' || post.type === 'video' || post.videoUrl || post.video || post.youtubeData) return true;
+  const main = post.image || post.imageUrl;
+  return typeof main === 'string' && (VIDEO_EXT_RE.test(main) || main.includes('/video/upload/'));
+};
 
 // Получение thumbnail для видео
 export const getVideoThumbnail = (videoUrl, options = {}) => {
@@ -10,68 +21,46 @@ export const getVideoThumbnail = (videoUrl, options = {}) => {
 
 // Получение статичного превью для fallback
 export const getStaticThumbnail = (post) => {
-  if (!post) return '/video-placeholder.svg';
-  
+  if (!post) return VIDEO_PLACEHOLDER;
+
   // Приоритет: новые поля с backend -> старые поля -> placeholder
   if (post.mobileThumbnailUrl) {
-    return post.mobileThumbnailUrl;
+    return imageSrc(post.mobileThumbnailUrl, IMAGE_WIDTHS.grid) || VIDEO_PLACEHOLDER;
   }
-  
+
   if (post.thumbnailUrl) {
-    return post.thumbnailUrl;
+    return imageSrc(post.thumbnailUrl, IMAGE_WIDTHS.grid) || VIDEO_PLACEHOLDER;
   }
-  
-  return '/video-placeholder.svg';
+
+  return VIDEO_PLACEHOLDER;
 };
 
-// Получение GIF превью ТОЛЬКО для профиля
-export const getProfileGifThumbnail = (post) => {
-  // Используем processMediaUrl для получения превью
-  return processMediaUrl(post, 'video');
-};
-
-// Функция для извлечения Google Drive File ID из различных форматов URL
-const extractGoogleDriveFileId = (url) => {
-  if (!url || !url.includes('drive.google.com')) return null;
-  
-  try {
-    // Формат: https://drive.google.com/uc?id=FILE_ID
-    const ucMatch = url.match(/[?&]id=([^&]+)/);
-    if (ucMatch) return ucMatch[1];
-    
-    // Формат: https://drive.google.com/file/d/FILE_ID/view
-    const fileMatch = url.match(/\/file\/d\/([^/]+)/);
-    if (fileMatch) return fileMatch[1];
-    
-    // Формат: https://drive.google.com/open?id=FILE_ID
-    const openMatch = url.match(/open\?id=([^&]+)/);
-    if (openMatch) return openMatch[1];
-    
-    // Если URL заканчивается на FILE_ID
-    const parts = url.split('/');
-    const lastPart = parts[parts.length - 1];
-    if (lastPart && lastPart.length > 20 && !lastPart.includes('.')) {
-      return lastPart;
-    }
-    
-    return null;
-  } catch (error) {
-    console.error('Ошибка извлечения Google Drive ID:', error);
-    return null;
+// Превью поста для сетки профиля, уведомлений, сообщений, поиска (400).
+// У видео-поста поле image — сам ролик, поэтому берём только отдельные превью (F-04).
+export const getPostPreviewSrc = (post, width = IMAGE_WIDTHS.grid) => {
+  if (!post) return '/default-post-placeholder.png';
+  const video = isVideoPost(post);
+  const sources = video
+    ? [post.thumbnailUrl, post.mobileThumbnailUrl, post.gifPreview, post.preview, post.youtubeData?.thumbnailUrl]
+    : [post.thumbnailUrl, post.imageUrl, post.image, post.youtubeData?.thumbnailUrl, post.preview, post.gifPreview];
+  for (const source of sources) {
+    const resolved = imageSrc(source, width);
+    if (resolved) return resolved;
   }
+  return video ? VIDEO_PLACEHOLDER : '/default-post-placeholder.png';
 };
 
 // Получение превью для любого типа медиа (для модалки и фоновых изображений)
-export const getMediaThumbnail = (post) => {
+export const getMediaThumbnail = (post, width = IMAGE_WIDTHS.feed) => {
   if (!post) return '/video-placeholder.svg';
 
   // Приоритет: новые поля с backend для мобильных превью
   if (post.mobileThumbnailUrl) {
-    return post.mobileThumbnailUrl;
+    return imageSrc(post.mobileThumbnailUrl, width) || VIDEO_PLACEHOLDER;
   }
   
   if (post.thumbnailUrl) {
-    return post.thumbnailUrl;
+    return imageSrc(post.thumbnailUrl, width) || VIDEO_PLACEHOLDER;
   }
 
   // YouTube видео - возвращаем статичный thumbnail
@@ -104,18 +93,13 @@ export const getMediaThumbnail = (post) => {
     return `https://img.youtube.com/vi/${youtubeId}/maxresdefault.jpg`;
   }
 
-  // Для Google Drive видео
-  if (post.videoUrl && post.videoUrl.includes('drive.google.com')) {
-    const fileId = extractGoogleDriveFileId(post.videoUrl);
-      
-      if (fileId) {
-        const secureApiUrl = window.location.origin.replace(/^http:/, 'https');
-        return `${secureApiUrl}/api/proxy-drive/${fileId}?type=thumbnail`;
-    }
+  // Видео без собственного превью — placeholder, не сам ролик
+  if (isVideoPost(post)) {
+    return VIDEO_PLACEHOLDER;
   }
 
   // Для изображений
-  return post.imageUrl || post.image || '/video-placeholder.svg';
+  return imageSrc(post.imageUrl || post.image, width) || VIDEO_PLACEHOLDER;
 };
 
 // Получение GIF превью для VideoPreview в ленте
@@ -124,11 +108,11 @@ export const getVideoPreviewThumbnail = (post, options = {}) => {
 
   // Приоритет: новые поля с backend для мобильных превью
   if (post.mobileThumbnailUrl) {
-    return post.mobileThumbnailUrl;
+    return imageSrc(post.mobileThumbnailUrl, IMAGE_WIDTHS.grid) || VIDEO_PLACEHOLDER;
   }
   
   if (post.thumbnailUrl) {
-    return post.thumbnailUrl;
+    return imageSrc(post.thumbnailUrl, IMAGE_WIDTHS.grid) || VIDEO_PLACEHOLDER;
   }
 
   // YouTube видео - возвращаем статичный thumbnail
@@ -161,65 +145,18 @@ export const getVideoPreviewThumbnail = (post, options = {}) => {
     return `https://img.youtube.com/vi/${youtubeId}/maxresdefault.jpg`;
   }
 
-  // Для загруженных видео создаем GIF превью для ленты
+  // Cloudinary-ролик: GIF-превью трансформацией ссылки
   const videoUrl = post.videoUrl || post.video || post.image || post.imageUrl;
-  
-  // Для Google Drive видео
-  if (videoUrl && videoUrl.includes('drive.google.com')) {
-    const fileId = extractGoogleDriveFileId(videoUrl);
-      
-      if (fileId) {
-        const secureApiUrl = window.location.origin.replace(/^http:/, 'https');
-        
-        // Приоритет: thumbnail, затем первый кадр
-        return `${secureApiUrl}/api/proxy-drive/${fileId}?type=thumbnail,first_frame`;
-    }
+  if (typeof videoUrl === 'string' && videoUrl.includes('/video/upload/')) {
+    const isMobile = window.innerWidth <= 900;
+    const gifParams = isMobile
+      ? (videoUrl.includes('.webm') ? 'w_300,c_scale,f_gif,fl_animated,q_70' : 'w_300,c_scale,f_gif,q_70')
+      : (videoUrl.includes('.webm') ? 'w_400,c_scale,f_gif,fl_animated,q_80' : 'w_400,c_scale,f_gif,q_80');
+    return videoUrl.replace('/video/upload/', `/video/upload/${gifParams}/`);
   }
 
-    // Проверяем тип файла
-    const isWebm = videoUrl.includes('.webm');
-    
-    // Для webm файлов используем fl_animated для правильной обработки
-    if (isWebm) {
-      const isMobile = window.innerWidth <= 900;
-      
-      if (isMobile) {
-        // Мобильные: простой GIF для webm
-        const gifUrl = videoUrl.replace(
-          '/video/upload/',
-          `/video/upload/w_300,c_scale,f_gif,fl_animated,q_70/`
-        );
-        return gifUrl;
-      } else {
-        // Десктоп: простой GIF для webm
-        const gifUrl = videoUrl.replace(
-          '/video/upload/',
-          `/video/upload/w_400,c_scale,f_gif,fl_animated,q_80/`
-        );
-        return gifUrl;
-      }
-    } else {
-      // Для других видео форматов (mp4, mov и т.д.)
-      const isMobile = window.innerWidth <= 900;
-      
-      if (isMobile) {
-        // Мобильные: простой GIF без проблемных параметров
-        const gifUrl = videoUrl.replace(
-          '/video/upload/',
-          `/video/upload/w_300,c_scale,f_gif,q_70/`
-        );
-        return gifUrl;
-      } else {
-        // Десктоп: простой GIF без проблемных параметров
-        const gifUrl = videoUrl.replace(
-          '/video/upload/',
-          `/video/upload/w_400,c_scale,f_gif,q_80/`
-        );
-        return gifUrl;
-    }
-  }
-
-  return '/video-placeholder.svg';
+  // Превью ролика никогда не берётся из самого ролика (F-04)
+  return VIDEO_PLACEHOLDER;
 };
 
 // Создание встраиваемого URL для YouTube
@@ -293,9 +230,4 @@ export const extractYouTubeId = (url) => {
   }
 
   return null;
-}; 
-
-export const generateVideoPreviewUrl = (videoPath) => {
-  // Используем processMediaUrl для получения превью
-  return processMediaUrl(videoPath, 'video');
-}; 
+};

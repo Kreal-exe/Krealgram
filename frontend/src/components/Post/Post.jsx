@@ -9,6 +9,7 @@ import axios from 'axios';
 import { getImageUrl, getAvatarUrl, getVideoUrl, getAvatarThumbnailUrl } from '../../utils/imageUtils';
 import { getMediaThumbnail, getStaticThumbnail, extractYouTubeId } from '../../utils/videoUtils';
 import videoManager from '../../utils/videoManager';
+import { handleImageError } from '../../utils/mediaUrl';
 import VideoPreview from './VideoPreview';
 import { API_URL } from '../../config';
 import './Post.css';
@@ -350,7 +351,7 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick, isGuest = false, 
       <div className="post-header">
         <div className="post-user">
           <Link to={getProfilePath(postAuthor.username)} className="user-link">
-            <img 
+            <img loading="lazy" decoding="async" 
               src={getAvatarThumbnailUrl(postAuthor.avatar)} 
               alt={postAuthor.username} 
               className="post-avatar"
@@ -563,7 +564,7 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick, isGuest = false, 
              );
            } else if (post.image) {
             return (
-              <img
+              <img loading="lazy" decoding="async"
                 src={getImageUrl(post.image)}
                 alt={post.caption || 'Post image'}
                 className="post-image"
@@ -574,10 +575,7 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick, isGuest = false, 
                     e.target.style.objectFit = 'contain';
                   }
                 }}
-                onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.src = '/default-post-placeholder.png';
-                }}
+                onError={(e) => handleImageError(e, post.image, '/default-post-placeholder.png')}
               />
             );
           }
@@ -672,7 +670,7 @@ const Post = ({ post, currentUser, onPostUpdate, onImageClick, isGuest = false, 
               <div key={comment._id} className={`comment ${comment.isNew ? 'new-comment' : ''}`}>
                 {comment.user ? (
                   <Link to={getProfilePath(comment.user.username)}>
-                    <img src={getAvatarThumbnailUrl(comment.user.avatar)} alt={comment.user.username} className="comment-avatar" onError={(e) => { e.target.src = '/default-avatar.png'; }} />
+                    <img loading="lazy" decoding="async" src={getAvatarThumbnailUrl(comment.user.avatar)} alt={comment.user.username} className="comment-avatar" onError={(e) => { e.target.src = '/default-avatar.png'; }} />
                   </Link>
                 ) : (
                   <img src="/default-avatar.png" alt="Deleted User" className="comment-avatar" />

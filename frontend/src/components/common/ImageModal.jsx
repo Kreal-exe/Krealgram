@@ -40,6 +40,7 @@ const ImageModal = ({
           <video 
             src={mediaSrc} 
             controls
+            preload="metadata"
             className="image-modal-video"
             autoPlay
             style={{

@@ -1,0 +1,8 @@
+name = "krealgram-media"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# Секрет DRIVE_KEY (необязателен) задаётся командой: npx wrangler secret put DRIVE_KEY
+# Custom domain (необязательно, нужен для надёжного Cache API):
+# routes = [{ pattern = "media.krealgram.com", custom_domain = true }]

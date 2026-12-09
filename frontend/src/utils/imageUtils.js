@@ -1,4 +1,5 @@
-import { processMediaUrl } from './urlUtils';
+import { resolveMediaUrl } from './mediaUrlResolver';
+import { IMAGE_WIDTHS, imageFallbackSrc } from './mediaUrl';
 import axios from 'axios';
 import { API_URL } from '../config';
 import heic2any from 'heic2any';
@@ -168,35 +169,16 @@ export const uploadAvatar = async (file) => {
 };
 
 // Алиасы для обратной совместимости
-import { resolveMediaUrl } from './mediaUrlResolver';
-export const getImageUrl = resolveMediaUrl;
+export const getImageUrl = (url, width) => resolveMediaUrl(url, 'image', typeof width === 'number' ? width : undefined);
+// Превью для сетки профиля и мелких карточек (400)
+export const getThumbUrl = (url) => resolveMediaUrl(url, 'image', IMAGE_WIDTHS.grid);
 
-// Функция для получения thumbnail версии аватара
+// Функция для получения thumbnail версии аватара (150)
 export const getAvatarThumbnailUrl = (avatarPath) => {
   if (!avatarPath) {
     return '/default-avatar.png';
   }
-
-  // Если это Google Drive URL, всегда используем прокси для thumbnail
-  if (avatarPath.includes('drive.google.com')) {
-    try {
-      const fileId = avatarPath.match(/\/uc\?id=([^&]+)/)?.[1] || 
-                     avatarPath.match(/\/d\/([^/]+)/)?.[1] || 
-                     avatarPath.split('id=')[1];
-      
-      if (fileId) {
-        // Всегда используем прокси для thumbnail
-        return `${API_URL}/api/proxy-drive/${fileId}?type=thumbnail`;
-      }
-    } catch (error) {
-      // В случае ошибки возвращаем оригинал
-      return resolveMediaUrl(avatarPath);
-    }
-  }
-
-  // Для локальных файлов или других URL возвращаем оригинал
-  // Используем resolveMediaUrl с типом 'avatar' для правильной обработки
-  return resolveMediaUrl(avatarPath, 'avatar');
+  return resolveMediaUrl(avatarPath, 'avatar', IMAGE_WIDTHS.avatar);
 };
 
 // Синхронная версия для использования в компонентах
@@ -212,7 +194,7 @@ export const getVideoUrl = (videoPath, options = {}) => {
   if (!videoPath) return null;
   
   // Используем улучшенную обработку из mediaUrlResolver
-  return processMediaUrl(videoPath, 'video');
+  return resolveMediaUrl(videoPath, 'video');
 };
 
 // Функция для принудительного обновления кэша аватаров
@@ -229,7 +211,7 @@ export const refreshAvatarCache = () => {
   }
   
   // Принудительно перезагружаем изображения на странице
-  const avatarImages = document.querySelectorAll('img[src*="avatar"], img[src*="proxy-drive"]');
+  const avatarImages = document.querySelectorAll('img[src*="avatar"]');
   avatarImages.forEach(img => {
     const currentSrc = img.src;
     if (currentSrc && !currentSrc.includes('default-avatar.png')) {
@@ -239,15 +221,15 @@ export const refreshAvatarCache = () => {
   });
 };
 
-// Улучшенная функция для обновления аватара при ошибке загрузки
+// Аватар не загрузился: один повтор через Worker (если задан VITE_MEDIA_URL), без кэш-бастера
 export const refreshAvatarOnError = (imgElement, avatarPath) => {
-  if (!avatarPath || avatarPath.includes('default-avatar.png')) {
+  if (!imgElement || !avatarPath || avatarPath.includes('default-avatar.png')) {
     return;
   }
-  
-  // Просто добавляем кэш-бастер для обновления изображения
-  const separator = imgElement.src.includes('?') ? '&' : '?';
-  imgElement.src = `${imgElement.src}${separator}t=${Date.now()}`;
+  if (imgElement.dataset.mediaRetry) return;
+  imgElement.dataset.mediaRetry = '1';
+  const fallback = imageFallbackSrc(avatarPath);
+  if (fallback && imgElement.src !== fallback) imgElement.src = fallback;
 };
 
 // Упрощенная функция для получения URL аватара с кэш-бастером только при необходимости
@@ -337,7 +319,7 @@ export const refreshAllAvatarCaches = async () => {
     }
     
     // 4. Принудительно перезагружаем все аватары на странице
-    const avatarImages = document.querySelectorAll('img[src*="avatar"], img[src*="proxy-drive"]');
+    const avatarImages = document.querySelectorAll('img[src*="avatar"]');
     let refreshedCount = 0;
     
     avatarImages.forEach(img => {

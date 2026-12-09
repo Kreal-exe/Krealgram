@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import heic2any from 'heic2any';
 import ImageProcessor from '../../utils/imageProcessor';
 import { API_URL } from '../../config';
+import { imageSrc } from '../../utils/mediaUrl';
 import ExternalVideoUpload from '../ExternalVideoUpload/ExternalVideoUpload';
 import './CreatePost.css';
 import { compressVideo } from '../../utils/videoCompressor';
@@ -367,19 +368,8 @@ const CreatePost = () => {
         return updated;
       });
     } else if (videoData.thumbnailUrl) {
-      // Для TikTok/Instagram используем проксированный GIF
-      if (videoData.platform === 'tiktok' || videoData.platform === 'instagram') {
-        // Извлекаем ID файла из Google Drive URL
-        const fileId = videoData.thumbnailUrl.match(/id=([^&]+)/)?.[1];
-        if (fileId) {
-          const proxyUrl = `${API_URL}/api/proxy-drive/${fileId}?type=image`;
-          setPreviewUrl(proxyUrl);
-        } else {
-          setPreviewUrl(videoData.thumbnailUrl);
-        }
-      } else {
-        setPreviewUrl(videoData.thumbnailUrl);
-      }
+      // Для TikTok/Instagram превью лежит на Drive — берём напрямую с CDN
+      setPreviewUrl(imageSrc(videoData.thumbnailUrl, 400) || videoData.thumbnailUrl);
     } else {
       setPreviewUrl(`https://via.placeholder.com/300x300/000000/FFFFFF?text=${videoData.platform?.toUpperCase()}+Video`);
     }
@@ -558,6 +548,7 @@ const CreatePost = () => {
                 <video 
                   src={previewUrl} 
                   controls 
+                  preload="metadata"
                 />
               ) : (
                 <img src={previewUrl} alt="Preview" />

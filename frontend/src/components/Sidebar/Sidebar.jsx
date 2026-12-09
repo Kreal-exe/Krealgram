@@ -84,7 +84,7 @@ const Sidebar = ({ user, onLogout, unreadCount, setUnreadCount }) => {
           <span>Create</span>
         </Link>
         <Link to={`/profile/${user?.username}`} className={`sidebar-link${isActive(`/profile/${user?.username}`) ? ' active' : ''}`} onClick={handleCloseNotificationsPanel}>
-          <img 
+          <img loading="lazy" decoding="async" 
             src={getAvatarThumbnailUrl(user?.avatar)} 
             alt="Profile" 
             className="sidebar-avatar"

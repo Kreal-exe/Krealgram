@@ -4,7 +4,6 @@ import Post from '../Post/Post';
 import PostModal from '../Post/PostModal';
 import VideoStories from '../VideoStories/VideoStories';
 import Toast from '../common/Toast';
-import FeedVideoPreloader from './FeedVideoPreloader';
 import videoManager from '../../utils/videoManager';
 import { API_URL } from '../../config';
 import './Feed.css';
@@ -231,12 +230,6 @@ const Feed = ({ user, isGuest = false, onRequireAuth }) => {
 
   return (
     <div className="feed-container">
-      {/* Предзагрузка видео */}
-      <FeedVideoPreloader 
-        posts={posts} 
-        currentIndex={currentPostIndex}
-      />
-      
       {/* Video Stories */}
       <VideoStories isGuest={isGuest} onRequireAuth={onRequireAuth} />
       

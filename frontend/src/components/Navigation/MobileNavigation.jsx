@@ -70,7 +70,7 @@ const MobileNavigation = ({ user, onLogout, unreadCount }) => {
           className={`mobile-nav-item ${isActive(`/profile/${user?.username}`) ? 'active' : ''}`}
         >
           <div className="mobile-nav-avatar">
-            <img 
+            <img loading="lazy" decoding="async" 
               src={getAvatarThumbnailUrl(user?.avatar)} 
               alt={user?.username}
               className="nav-avatar-img"
