@@ -5,12 +5,15 @@ export const DEFAULT_FRONTEND_URL =
     ? `https://${process.env.VERCEL_URL}`
     : 'https://krealgram.com');
 
+const pickBackend = (...vals) => vals.find((v) => v && !/onrender\.com/i.test(v)) || '';
 export const DEFAULT_BACKEND_URL =
-  process.env.SHARE_BACKEND_URL ||
-  process.env.BACKEND_PUBLIC_URL ||
-  process.env.BACKEND_API_URL ||
-  process.env.VITE_API_URL ||
-  (process.env.NODE_ENV === 'development' ? 'http://localhost:3000' : '');
+  pickBackend(
+    process.env.SHARE_BACKEND_URL,
+    process.env.BACKEND_PUBLIC_URL,
+    process.env.BACKEND_API_URL,
+    process.env.VITE_API_URL
+  ) ||
+  (process.env.NODE_ENV === 'development' ? 'http://localhost:3000' : 'https://krealgram-backend-production.up.railway.app');
 
 const BOT_USER_AGENT_REGEX =
   /(facebookexternalhit|Twitterbot|LinkedInBot|Slackbot|TelegramBot|WhatsApp|Discordbot|vkShare|Pinterest|okhttp|W3C_Validator|Googlebot|bingbot|Applebot|YandexBot|DuckDuckBot|ia_archiver|Facebot|Embedly|Slack-ImgProxy)/i;

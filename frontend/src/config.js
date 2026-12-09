@@ -5,14 +5,20 @@ const trimSlash = (u) => (u || '').replace(/\/+$/, '');
 const toWs = (url) => url.replace(/^https:\/\//, 'wss://').replace(/^http:\/\//, 'ws://');
 
 export const LOCAL_URL = 'http://localhost:3000';
-export const REMOTE_URL = trimSlash(import.meta.env.VITE_API_URL) || (import.meta.env.DEV ? LOCAL_URL : '');
+// Бэкенд на Railway (публичный адрес, не секрет). Старый адрес Render из настроек Vercel игнорируем — сервис закрыт.
+export const PROD_API_URL = 'https://krealgram-backend-production.up.railway.app';
+const envApi = trimSlash(import.meta.env.VITE_API_URL);
+const envApiOk = envApi && !/onrender\.com/i.test(envApi) ? envApi : '';
+export const REMOTE_URL = envApiOk || (import.meta.env.DEV ? LOCAL_URL : PROD_API_URL);
 
 if (!REMOTE_URL) {
   console.error('VITE_API_URL не задан: укажите адрес бэкенда в настройках сборки');
 }
 
 export let API_URL = REMOTE_URL;
-export let SOCKET_URL = trimSlash(import.meta.env.VITE_SOCKET_URL) || toWs(REMOTE_URL);
+const envSocket = trimSlash(import.meta.env.VITE_SOCKET_URL);
+const envSocketOk = envSocket && !/onrender\.com/i.test(envSocket) ? envSocket : '';
+export let SOCKET_URL = envSocketOk || toWs(REMOTE_URL);
 
 export function setApiUrl(url) {
   API_URL = url || REMOTE_URL;
@@ -47,7 +53,7 @@ export async function checkAndSetApiUrl() {
   // Для доменов Krealgram всегда используем удаленный URL
   if (isKrealgram) {
     setApiUrl(REMOTE_URL);
-    SOCKET_URL = trimSlash(import.meta.env.VITE_SOCKET_URL) || toWs(REMOTE_URL);
+    SOCKET_URL = envSocketOk || toWs(REMOTE_URL);
     return;
   }
 
@@ -78,7 +84,7 @@ export async function checkAndSetApiUrl() {
     } catch (error) {
       // Если локальный бэкенд недоступен, явно переключаемся на удаленный
       setApiUrl(REMOTE_URL);
-      SOCKET_URL = trimSlash(import.meta.env.VITE_SOCKET_URL) || toWs(REMOTE_URL);
+      SOCKET_URL = envSocketOk || toWs(REMOTE_URL);
       return;
     }
   }

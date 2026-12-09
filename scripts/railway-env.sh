@@ -33,4 +33,6 @@ else:
         r = subprocess.run(["railway", "variable", "set", k, "--stdin", "--skip-deploys", "--service", "krealgram-backend"],
                            input=v, text=True, capture_output=True, cwd="backend")
         print(("OK   " if r.returncode == 0 else "FAIL ") + k)
+    r = subprocess.run(["railway", "redeploy", "--service", "krealgram-backend", "--yes"], capture_output=True, text=True, cwd="backend")
+    print("перезапуск бэкенда: " + ("OK" if r.returncode == 0 else "FAIL"))
 EOF
