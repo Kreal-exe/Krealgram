@@ -7,115 +7,8 @@ const isImageFile = (file) => {
   return file && file.type.startsWith('image/');
 };
 
-export const compressImage = async (file, maxSizeKB = 500, maxWidth = 1920) => {
-  // Заглушка для сжатия изображений
-  return file;
-};
-
-export const getFileSizeKB = (dataUrl) => {
-  return Math.round(dataUrl.length / 1024);
-}; 
-
-// Возвращаем оригинальный файл без сжатия
-export const compressPostImage = (file) => {
-  return Promise.resolve(file);
-};
-
-export const compressAvatar = async (file) => {
-  try {
-    // Проверяем, что файл является изображением
-    if (!isImageFile(file)) {
-      throw new Error('Файл не является изображением.');
-    }
-
-    
-
-    // Проверяем, является ли файл HDR (HEIC/HEIF)
-    const isHDR = file.type === 'image/heic' || file.type === 'image/heif' || 
-                 file.name.toLowerCase().includes('hdr') ||
-                 file.name.toLowerCase().includes('dolby') ||
-                 file.name.toLowerCase().endsWith('.heic') || 
-                 file.name.toLowerCase().endsWith('.heif');
-    
-    let processedFile = file;
-    
-    if (isHDR) {
-      
-      try {
-        // Для HDR изображений используем более высокое качество конвертации
-        const convertedBlob = await (await import('heic2any')).default({
-          blob: file,
-          toType: 'image/jpeg',
-          quality: 0.95 // Высокое качество для HDR
-        });
-        
-        processedFile = new File([convertedBlob], file.name.replace(/\.(heic|heif)$/i, '.jpg'), {
-          type: 'image/jpeg',
-          lastModified: Date.now()
-        });
-        
-        
-      } catch (conversionError) {
-        console.warn('⚠️ HDR/HEIF conversion failed for avatar, using original file:', conversionError);
-        processedFile = file;
-      }
-    }
-
-    return new Promise((resolve, reject) => {
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      const img = new Image();
-      
-      img.onload = () => {
-        // Сохраняем оригинальный размер для достижения 3.4MB
-        const maxWidth = img.width;
-        const maxHeight = img.height;
-        let { width, height } = img;
-
-        if (width > height) {
-          if (width > maxWidth) {
-            height = (height * maxWidth) / width;
-            width = maxWidth;
-          }
-        } else {
-          if (height > maxHeight) {
-            width = (width * maxHeight) / height;
-            height = maxHeight;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-
-        
-
-        // Рисуем изображение на canvas с правильной ориентацией
-        ctx.drawImage(img, 0, 0, width, height);
-        
-        // Конвертируем в blob с качеством 65% для достижения 3-3.4MB
-        canvas.toBlob((blob) => {
-          if (blob) {
-            const compressedFile = new File([blob], processedFile.name, {
-              type: 'image/jpeg',
-              lastModified: Date.now()
-            });
-            
-            resolve(compressedFile);
-          } else {
-            reject(new Error('Failed to compress avatar'));
-          }
-        }, 'image/jpeg', 0.65); // Качество 65% для достижения 3-3.4MB
-      };
-      
-      img.onerror = () => reject(new Error('Failed to load avatar image'));
-      img.src = URL.createObjectURL(processedFile);
-    });
-  } catch (error) {
-    console.error('Ошибка сжатия аватара:', error);
-    return file; // Возвращаем оригинальный файл в случае ошибки
-  }
-};
-
+// Аватар: сжатие в браузере (400 px, WebP/JPEG) → прямая загрузка в Drive → завершение JSON.
+// При сбое нового пути — прежний multipart с уже сжатым файлом.
 export const uploadAvatar = async (file) => {
   try {
     // Если передан base64, конвертируем в File
@@ -126,19 +19,29 @@ export const uploadAvatar = async (file) => {
       file = new File([blob], `avatar.${mimeType.split('/')[1]}`, { type: mimeType });
     }
 
-    // Проверяем, что файл является изображением
     if (!isImageFile(file)) {
       throw new Error('Файл не является изображением.');
     }
 
-    // Сжимаем изображение на клиенте (как для постов)
-    const compressedFile = await compressAvatar(file);
-
-    // Создаем FormData для загрузки
-    const formData = new FormData();
-    formData.append('avatar', compressedFile);
-
+    const { prepareImage } = await import('./mediaPipeline');
+    const prepared = await prepareImage(file, { maxSide: 400 });
     const token = localStorage.getItem('token');
+
+    try {
+      const { uploadToDrive } = await import('./directUpload');
+      const media = await uploadToDrive(prepared, { kind: 'avatar', name: prepared.name });
+      const response = await axios.put(
+        `${API_URL}/api/users/profile/avatar`,
+        { media },
+        { headers: { 'Authorization': `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (directError) {
+      console.warn('⚠️ Direct avatar upload failed, using multipart:', directError);
+    }
+
+    const formData = new FormData();
+    formData.append('avatar', prepared);
     const response = await axios.put(
       `${API_URL}/api/users/profile/avatar`,
       formData,
@@ -157,7 +60,6 @@ export const uploadAvatar = async (file) => {
   }
 };
 
-// Алиасы для обратной совместимости
 export const getImageUrl = (url, width) => resolveMediaUrl(url, 'image', typeof width === 'number' ? width : undefined);
 // Превью для сетки профиля и мелких карточек (400)
 export const getThumbUrl = (url) => resolveMediaUrl(url, 'image', IMAGE_WIDTHS.grid);

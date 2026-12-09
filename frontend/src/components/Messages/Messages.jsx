@@ -13,108 +13,8 @@ import '../Post/ShareModal.css';
 import { API_URL } from '../../config';
 import { getMediaThumbnail, getPostPreviewSrc, extractYouTubeId, createYouTubeData } from '../../utils/videoUtils';
 import axios from 'axios';
+import { uploadToDrive } from '../../utils/directUpload';
 
-// Функция для сжатия изображений (упрощенная версия как в CreatePost)
-const compressImage = async (file) => {
-  
-  
-  // Принудительная конвертация HEIC/HEIF → JPEG на клиенте (всегда)
-  const isHeic = file.type === 'image/heic' || file.type === 'image/heif' || 
-                 file.name.toLowerCase().endsWith('.heic') || 
-                 file.name.toLowerCase().endsWith('.heif');
-  
-  if (isHeic) {
-    
-    try {
-      const convertedBlob = await (await import('heic2any')).default({
-        blob: file,
-        toType: 'image/jpeg',
-        quality: 0.9
-      });
-      
-      const convertedFile = new File([convertedBlob], file.name.replace(/\.(heic|heif)$/i, '.jpg'), {
-        type: 'image/jpeg',
-        lastModified: Date.now()
-      });
-      
-      
-      
-      return convertedFile;
-    } catch (conversionError) {
-      console.warn('⚠️ HEIC/HEIF conversion failed, using original file:', conversionError);
-      return file;
-    }
-  }
-  
-  // Проверяем размер файла (5 МБ)
-  const maxSize = 5 * 1024 * 1024; // 5 МБ
-  if (file.size <= maxSize) {
-    
-    return file;
-  }
-  
-  return new Promise((resolve, reject) => {
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    const img = new Image();
-    
-    img.onload = () => {
-      // Проверяем, что изображение загрузилось корректно
-      if (img.width === 0 || img.height === 0) {
-        console.warn('⚠️ Image has zero dimensions, using original file');
-        resolve(file);
-        return;
-      }
-      
-      // Устанавливаем размеры canvas (оригинальный размер для достижения 3.4MB)
-      const maxWidth = img.width; // Оригинальный размер
-      const maxHeight = img.height; // Оригинальный размер
-      let { width, height } = img;
-
-      if (width > height) {
-        if (width > maxWidth) {
-          height = (height * maxWidth) / width;
-          width = maxWidth;
-        }
-      } else {
-        if (height > maxHeight) {
-          width = (width * maxHeight) / height;
-          height = maxHeight;
-        }
-      }
-
-      canvas.width = width;
-      canvas.height = height;
-
-      
-
-      // Рисуем изображение на canvas с правильной ориентацией
-      ctx.drawImage(img, 0, 0, width, height);
-      
-      // Конвертируем в blob
-      canvas.toBlob((blob) => {
-        if (blob && blob.size > 0) {
-          const compressedFile = new File([blob], file.name, {
-            type: 'image/jpeg',
-            lastModified: Date.now()
-          });
-          
-          resolve(compressedFile);
-        } else {
-          console.warn('⚠️ Blob creation failed, using original file');
-          resolve(file);
-        }
-      }, 'image/jpeg', 0.8); // Качество 80% для достижения 3.4MB
-    };
-    
-    img.onerror = (error) => {
-      console.warn('⚠️ Image loading failed, using original file:', error);
-      resolve(file);
-    };
-    
-    img.src = URL.createObjectURL(file);
-  });
-};
 
 // Компонент превью поста для модального окна выбора пользователя
 const PostPreview = ({ post }) => {
@@ -474,6 +374,16 @@ const Messages = ({ currentUser }) => {
 
     setIsSending(true);
 
+    // Новый путь для вложения: прямая загрузка в Drive, затем JSON (без пересланного поста)
+    let directMedia = null;
+    if (fileToSend && !postToShare) {
+      try {
+        directMedia = await uploadToDrive(fileToSend, { kind: 'message', name: fileToSend.name });
+      } catch (directError) {
+        console.warn('⚠️ Direct upload failed, using multipart:', directError);
+      }
+    }
+
     const formData = new FormData();
     formData.append('text', text);
     if (postToShare) {
@@ -496,17 +406,37 @@ const Messages = ({ currentUser }) => {
       
       formData.append('sharedPost', JSON.stringify(validPost));
     }
-    if (fileToSend) {
+    if (fileToSend && !directMedia) {
       formData.append('media', fileToSend, fileToSend.name);
     }
 
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`${API_URL}/api/conversations/${recipientId}/messages`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` },
-        body: formData,
-      });
+      const messagesUrl = `${API_URL}/api/conversations/${recipientId}/messages`;
+      let response = null;
+      if (directMedia) {
+        try {
+          response = await fetch(messagesUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify({ text, media: directMedia }),
+          });
+        } catch (completeError) {
+          console.warn('⚠️ JSON completion failed, using multipart:', completeError);
+        }
+        if (!response || !response.ok) {
+          // запасной путь: файл уходит multipart как раньше
+          formData.append('media', fileToSend, fileToSend.name);
+          response = null;
+        }
+      }
+      if (!response) {
+        response = await fetch(messagesUrl, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` },
+          body: formData,
+        });
+      }
 
       if (!response.ok) {
         throw new Error(`Ошибка отправки сообщения: ${await response.text()}`);
@@ -554,16 +484,20 @@ const Messages = ({ currentUser }) => {
       try {
         let processedFile = file;
         
-        // Сжимаем только изображения, видео оставляем как есть
-        if (file.type.startsWith('image/')) {
-          try {
-            processedFile = await compressImage(file);
-            
-          } catch (compressionError) {
-            console.warn('⚠️ Compression failed, using original file:', compressionError.message);
-            // В случае ошибки сжатия используем оригинальный файл
-            processedFile = file;
+        // Фото сжимаются в браузере (1600 px, WebP/JPEG); видео ≤ 100 МБ — как есть, больше — пережатие
+        try {
+          const { prepareImage, prepareVideo } = await import('../../utils/mediaPipeline');
+          processedFile = file.type.startsWith('image/')
+            ? await prepareImage(file, { maxSide: 1600 })
+            : await prepareVideo(file);
+        } catch (compressionError) {
+          console.warn('⚠️ Compression failed:', compressionError.message);
+          if (file.type.startsWith('video/') && file.size > 100 * 1024 * 1024) {
+            alert(compressionError.message);
+            e.target.value = '';
+            return;
           }
+          processedFile = file;
         }
         
         setImageToSend(processedFile);
