@@ -50,26 +50,8 @@ googleDrive.initialize().catch((error) => {
 
 const app = express();
 const httpServer = http.createServer(app);
-// Разрешённые origin: localhost только вне production (B-44)
-const isProd = process.env.NODE_ENV === 'production';
-// Дополнительные домены без правки кода: CORS_ORIGINS=https://a.example,https://b.example
-const extraOrigins = (process.env.CORS_ORIGINS || '')
-  .split(',')
-  .map((o) => o.trim().replace(/\/+$/, ''))
-  .filter(Boolean);
-const prodOrigins = [
-  'https://krealgram.vercel.app',
-  'https://krealgram.com',
-  'https://www.krealgram.com',
-  ...extraOrigins
-];
-const devOrigins = [
-  'http://localhost:4000',
-  'https://localhost:4000',
-  'http://127.0.0.1:4000'
-];
-const allowedOrigins = isProd ? prodOrigins : [...prodOrigins, ...devOrigins];
-
+// Разрешённые origin (общий список с прямой загрузкой в Drive, KG10; localhost только вне production, B-44)
+const { allowedOrigins, subdomainPattern } = require('./utils/allowedOrigins');
 const io = new Server(httpServer, {
   cors: {
     origin: allowedOrigins,
@@ -84,7 +66,7 @@ app.set('io', io);
 const corsOptions = {
   origin: [
     ...allowedOrigins,
-    /\.krealgram\.com$/  // Поддержка поддоменов
+    subdomainPattern  // Поддержка поддоменов
   ],
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
@@ -140,6 +122,7 @@ const likeRoutes = require('./routes/likeRoutes');
 const conversationRoutes = require('./routes/conversationRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const uploadRoutes = require('./routes/uploadRoutes');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/posts', postRoutes);
@@ -149,6 +132,7 @@ app.use('/api/search', searchRoutes);
 app.use('/api/likes', likeRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/uploads', uploadRoutes);
 
 // Health check route (B-34: только статус, без памяти и uptime)
 app.get('/health', (req, res) => {

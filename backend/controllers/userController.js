@@ -6,6 +6,7 @@ const sharp = require('sharp');
 const googleDrive = require('../config/googleDrive');
 const path = require('path');
 const fs = require('fs').promises;
+const { parseDirectMedia, finalizeDriveFile, sendUploadError } = require('../utils/directUpload'); // KG10
 const { escapeRegex } = require('../utils/sanitize');
 const { parseLimit, parsePage } = require('../utils/requestHelpers');
 
@@ -406,9 +407,21 @@ exports.updateUserAvatar = async (req, res) => {
     const userId = req.user.id;
     let avatarUrl = '';
 
+    // KG10: аватар уже загружен браузером напрямую в Drive — JSON {media: {fileId, uploadToken}}
+    const directMedia = req.file ? null : parseDirectMedia(req.body && req.body.media);
+    let directAvatarUrl = null;
+    if (directMedia) {
+      try {
+        const file = await finalizeDriveFile(directMedia.fileId, directMedia.uploadToken, req.user, 'avatar');
+        directAvatarUrl = file.url;
+      } catch (error) {
+        return sendUploadError(res, error);
+      }
+    }
+
     // Сначала получаем текущего пользователя и удаляем старый аватар
     const currentUser = await User.findById(userId);
-    if (currentUser.avatar && currentUser.avatar.includes('drive.google.com')) {
+    if (currentUser.avatar && currentUser.avatar.includes('drive.google.com') && currentUser.avatar !== directAvatarUrl) { // KG10: тот же файл повторно — не удаляем
       const fileId = currentUser.avatar.split('id=')[1];
       if (fileId) {
         await googleDrive.deleteFile(fileId);
@@ -419,7 +432,9 @@ exports.updateUserAvatar = async (req, res) => {
     }
 
     // Теперь загружаем новый аватар
-    if (req.file) {
+    if (directAvatarUrl) {
+      avatarUrl = directAvatarUrl;
+    } else if (req.file) {
       // Используем результат из uploadToGoogleDrive middleware
       avatarUrl = req.uploadResult.secure_url;
       console.log(`[AVATAR] Новый аватар загружен через multipart: ${avatarUrl}`);

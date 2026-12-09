@@ -1,4 +1,5 @@
 const Post = require('../models/postModel');
+const { parseDirectMedia, finalizeDriveFile, sendUploadError } = require('../utils/directUpload'); // KG10
 const { parseLimit, parsePage, safeError } = require('../utils/requestHelpers');
 const User = require('../models/userModel'); // Needed to add post to user's posts array
 const fs = require('fs'); // For file system operations (deleting images)
@@ -67,8 +68,27 @@ exports.createPost = async (req, res) => {
     const authorId = req.user.id;
     let imagePath, mediaType, thumbnailUrl, youtubeData = null;
 
+    // KG10: файл уже загружен браузером напрямую в Drive — JSON {media, preview?}
+    const directMedia = req.file ? null : parseDirectMedia(req.body.media);
+    if (directMedia) {
+      try {
+        const file = await finalizeDriveFile(directMedia.fileId, directMedia.uploadToken, req.user, 'post');
+        imagePath = file.url;
+        mediaType = file.mimeType.startsWith('video/') ? 'video' : 'image';
+        const directPreview = parseDirectMedia(req.body.preview);
+        if (directPreview) {
+          const previewFile = await finalizeDriveFile(directPreview.fileId, directPreview.uploadToken, req.user, 'preview');
+          thumbnailUrl = previewFile.url; // как GIF-превью старого пути: поле thumbnailUrl
+        }
+      } catch (error) {
+        if (imagePath) { // превью не прошло — основной файл уже публичный, убираем его
+          try { await require('../config/googleDrive').deleteFile(directMedia.fileId); } catch (e) { /* уборка по возможности */ }
+        }
+        return sendUploadError(res, error);
+      }
+    }
     // Обработка внешних видео
-    if (videoUrl && !req.file) {
+    else if (videoUrl && !req.file) {
       try {
         // Парсим входящие videoData
         const incomingVideoData = typeof videoData === 'string' 
