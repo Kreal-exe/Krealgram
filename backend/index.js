@@ -182,8 +182,23 @@ app.get('/api/proxy-drive/:id', (req, res) => {
   res.redirect(302, target);
 });
 
+// KG9: сокет только с действующим JWT; комната — id из токена, не из запроса.
+io.use((socket, next) => {
+  try {
+    const raw = socket.handshake.auth?.token || socket.handshake.headers?.authorization || '';
+    const token = String(raw).replace(/^Bearer\s+/i, '');
+    if (!token) return next(new Error('unauthorized'));
+    const decoded = require('jsonwebtoken').verify(token, process.env.JWT_SECRET);
+    if (!decoded?.id) return next(new Error('unauthorized'));
+    socket.data.userId = String(decoded.id);
+    next();
+  } catch (e) {
+    next(new Error('unauthorized'));
+  }
+});
+
 io.on('connection', async (socket) => {
-  const userId = socket.handshake.query.userId;
+  const userId = socket.data.userId;
   if (userId) {
     socket.join(userId);
     try {
