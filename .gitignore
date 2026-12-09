@@ -130,3 +130,12 @@ fix-*.js
 !**/.env.example
 backend/temp/
 backend/scripts/*.log.jsonl
+
+# служебные файлы агентов и процесса — только локально
+.claude/
+_bmad/
+_bmad-output/
+design/
+CLAUDE.md
+SKILLS.md
+skills-lock.json
