@@ -2,7 +2,7 @@ FROM node:20-slim
 
 # ffmpeg нужен fluent-ffmpeg (превью GIF, сжатие видео)
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg python3 ca-certificates \
+ && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

@@ -7,20 +7,39 @@ import GuestPageShell from './components/Guest/GuestPageShell';
 import { API_URL, LOCAL_URL, REMOTE_URL, checkAndSetApiUrl } from './config';
 import './App.css';
 
+// После новой выкатки старые чанки исчезают: при ошибке загрузки чанка — одна перезагрузка страницы
+// (флаг в sessionStorage не даёт уйти в цикл), иначе ошибка пробрасывается дальше.
+const RELOAD_FLAG = 'chunk_reload_once';
+const lazyWithReload = (factory) => lazy(() =>
+  factory()
+    .then((mod) => {
+      sessionStorage.removeItem(RELOAD_FLAG);
+      return mod;
+    })
+    .catch((error) => {
+      if (!sessionStorage.getItem(RELOAD_FLAG)) {
+        sessionStorage.setItem(RELOAD_FLAG, '1');
+        window.location.reload();
+        return new Promise(() => {});
+      }
+      throw error;
+    })
+);
+
 // Маршруты грузятся по требованию: гость в ленте не скачивает чат, создание поста и профиль
-const Login = lazy(() => import('./pages/Login'));
-const Register = lazy(() => import('./pages/Register'));
-const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
-const ResetPassword = lazy(() => import('./pages/ResetPassword'));
-const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
-const NotFound = lazy(() => import('./pages/NotFound'));
-const SearchPage = lazy(() => import('./pages/SearchPage'));
-const CreatePost = lazy(() => import('./components/CreatePost/CreatePost'));
-const Profile = lazy(() => import('./components/User/Profile'));
-const EditProfile = lazy(() => import('./components/User/EditProfile'));
-const Messages = lazy(() => import('./components/Messages/Messages'));
-const PostPage = lazy(() => import('./components/Post/PostPage'));
-const MobileNotificationsPage = lazy(() => import('./pages/MobileNotificationsPage'));
+const Login = lazyWithReload(() => import('./pages/Login'));
+const Register = lazyWithReload(() => import('./pages/Register'));
+const ForgotPassword = lazyWithReload(() => import('./pages/ForgotPassword'));
+const ResetPassword = lazyWithReload(() => import('./pages/ResetPassword'));
+const VerifyEmail = lazyWithReload(() => import('./pages/VerifyEmail'));
+const NotFound = lazyWithReload(() => import('./pages/NotFound'));
+const SearchPage = lazyWithReload(() => import('./pages/SearchPage'));
+const CreatePost = lazyWithReload(() => import('./components/CreatePost/CreatePost'));
+const Profile = lazyWithReload(() => import('./components/User/Profile'));
+const EditProfile = lazyWithReload(() => import('./components/User/EditProfile'));
+const Messages = lazyWithReload(() => import('./components/Messages/Messages'));
+const PostPage = lazyWithReload(() => import('./components/Post/PostPage'));
+const MobileNotificationsPage = lazyWithReload(() => import('./pages/MobileNotificationsPage'));
 
 const RouteFallback = () => (
   <div style={{

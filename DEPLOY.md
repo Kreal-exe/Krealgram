@@ -21,7 +21,7 @@
 2. **New Project**, **Deploy from GitHub repo**, выбрать репозиторий Krealgram. Лучше сразу открыть сервис и до первого деплоя выставить настройки ниже.
 3. Settings сервиса:
    - **Root Directory**: `backend`.
-   - Сборка: Railway сам находит `backend/Dockerfile` (Node 20 + ffmpeg + python3). Config as Code у Railway для новых сервисов отключён, поэтому `backend/railway.json` — справка: в Settings сервиса руками задать **Healthcheck Path** `/health` и **Restart Policy** On Failure.
+   - Сборка: Railway сам находит `backend/Dockerfile` (Node 20 + ffmpeg). Config as Code у Railway для новых сервисов отключён, поэтому `backend/railway.json` — справка: в Settings сервиса руками задать **Healthcheck Path** `/health` и **Restart Policy** On Failure.
    - **Networking**, Generate Domain: получится адрес `https://<имя>.up.railway.app`. Свой домен на Free недоступен.
 4. Variables (значения не в репозитории, задать вручную). Полный список того, что читает бэкенд (`grep -rhoE "process\.env\.[A-Z_]+" backend --include=*.js`):
 
@@ -41,10 +41,9 @@
    | `GOOGLE_REFRESH_TOKEN`, `GOOGLE_DRIVE_REFRESH_TOKEN`, `GOOGLE_DRIVE_ACCESS_TOKEN`, `GOOGLE_DRIVE_CREDENTIALS` | доступ к Drive (нужны те, что использовались на Render) |
    | `GOOGLE_DRIVE_FOLDER_ID` | корневая папка Drive |
    | `GOOGLE_DRIVE_AVATARS_FOLDER_ID`, `GOOGLE_DRIVE_POSTS_FOLDER_ID`, `GOOGLE_DRIVE_VIDEOS_FOLDER_ID`, `GOOGLE_DRIVE_GIFS_FOLDER_ID`, `GOOGLE_DRIVE_MESSAGES_FOLDER_ID`, `GOOGLE_DRIVE_PREVIEWS_FOLDER_ID` | папки по типам файлов (в старых `render.yaml` трёх из них не было) |
-   | `RENDER_API_KEY`, `RENDER_SERVICE_ID` | остаток Render (скрипт `scripts/refreshtoken-updater.js`), на Railway не нужны, не задавать |
    | `NODE_OPTIONS` | в коде не читается; советую `--max_old_space_size=460` для лимита 500 МБ |
 
-   Вывод `grep`, с которым сверен список: `ADMIN_USER_IDS CORS_ORIGINS EMAIL_PASSWORD EMAIL_USER FRONTEND_URL GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_DRIVE_ACCESS_TOKEN GOOGLE_DRIVE_AVATARS_FOLDER_ID GOOGLE_DRIVE_CREDENTIALS GOOGLE_DRIVE_FOLDER_ID GOOGLE_DRIVE_GIFS_FOLDER_ID GOOGLE_DRIVE_MESSAGES_FOLDER_ID GOOGLE_DRIVE_POSTS_FOLDER_ID GOOGLE_DRIVE_PREVIEWS_FOLDER_ID GOOGLE_DRIVE_REFRESH_TOKEN GOOGLE_DRIVE_VIDEOS_FOLDER_ID GOOGLE_REFRESH_TOKEN JWT_SECRET MEDIA_URL MONGO_URI NODE_ENV PORT RENDER_API_KEY RENDER_SERVICE_ID USE_GOOGLE_DRIVE`.
+   Вывод `grep`, с которым сверен список: `ADMIN_USER_IDS CORS_ORIGINS EMAIL_PASSWORD EMAIL_USER FRONTEND_URL GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_DRIVE_ACCESS_TOKEN GOOGLE_DRIVE_AVATARS_FOLDER_ID GOOGLE_DRIVE_CREDENTIALS GOOGLE_DRIVE_FOLDER_ID GOOGLE_DRIVE_GIFS_FOLDER_ID GOOGLE_DRIVE_MESSAGES_FOLDER_ID GOOGLE_DRIVE_POSTS_FOLDER_ID GOOGLE_DRIVE_PREVIEWS_FOLDER_ID GOOGLE_DRIVE_REFRESH_TOKEN GOOGLE_DRIVE_VIDEOS_FOLDER_ID GOOGLE_REFRESH_TOKEN JWT_SECRET MEDIA_URL MONGO_URI NODE_ENV PORT USE_GOOGLE_DRIVE`.
 5. Дождаться деплоя (healthcheck `/health` должен стать зелёным) и проверить: `curl https://<имя>.up.railway.app/health` отвечает `{"status":"ok"}`.
 6. **Монитор аптайма** (UptimeRobot или аналог, `https://<имя>.up.railway.app/health` раз в 5 минут) — для уведомлений о падении. Сон на Free считается по ИСХОДЯЩЕМУ трафику сервиса, а открытое соединение с MongoDB само его держит, так что сервис, скорее всего, не уснёт и без монитора — память и CPU тратятся круглосуточно (оценка $2–3 из $5). Лимит Free: $5 использования в месяц (CPU, RAM, исходящий трафик), после него сервис останавливается до следующего цикла; следить в Railway, Usage.
 
