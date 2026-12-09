@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>KG11 media pipeline stand</title></head>
+<body>
+<!-- Стенд для headless-проверки mediaPipeline (vite dev: /tests/media-pipeline.html) -->
+<script type="module">
+  import { prepareImage, prepareVideo, makeAnimatedPreview } from '/src/utils/mediaPipeline.js';
+  window.kg11 = { prepareImage, prepareVideo, makeAnimatedPreview };
+  window.kg11.loadMediabunny = () => import('mediabunny');
+  window.kg11Ready = true;
+</script>
+</body>
+</html>

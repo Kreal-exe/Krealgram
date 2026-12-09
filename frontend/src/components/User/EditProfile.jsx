@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getAvatarUrl, compressAvatar, uploadAvatar } from '../../utils/imageUtils';
+import { getAvatarUrl, uploadAvatar } from '../../utils/imageUtils';
 import { API_URL } from '../../config';
 import EmojiPicker from 'emoji-picker-react';
 import './EditProfile.css';

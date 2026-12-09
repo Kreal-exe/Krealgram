@@ -1,11 +1,11 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import ImageProcessor from '../../utils/imageProcessor';
 import { API_URL } from '../../config';
 import { imageSrc } from '../../utils/mediaUrl';
 import ExternalVideoUpload from '../ExternalVideoUpload/ExternalVideoUpload';
 import './CreatePost.css';
-import { compressVideo } from '../../utils/videoCompressor';
+import { prepareImage, prepareVideo, makeAnimatedPreview } from '../../utils/mediaPipeline';
+import { uploadToDrive } from '../../utils/directUpload';
 
 // Последовательно пытаемся получить рабочее превью YouTube
 const resolveYouTubeThumbnailUrl = async (videoId) => {
@@ -38,109 +38,6 @@ const resolveYouTubeThumbnailUrl = async (videoId) => {
   return `https://img.youtube.com/vi/${videoId}/default.jpg`;
 };
 
-// Функция для сжатия изображений
-const compressImage = async (file) => {
-  
-  
-  // Принудительная конвертация HEIC/HEIF → JPEG на клиенте (всегда, независимо от размера)
-  const isHeic = file.type === 'image/heic' || file.type === 'image/heif' ||
-                 file.name.toLowerCase().endsWith('.heic') ||
-                 file.name.toLowerCase().endsWith('.heif');
-  
-  if (isHeic) {
-    
-    try {
-      // Конвертируем HEIC/HEIF в JPEG на клиенте
-      const convertedBlob = await (await import('heic2any')).default({
-        blob: file,
-        toType: 'image/jpeg',
-        quality: 0.90
-      });
-      
-      const convertedFile = new File([convertedBlob], file.name.replace(/\.(heic|heif)$/i, '.jpg'), {
-        type: 'image/jpeg',
-        lastModified: Date.now()
-      });
-      
-      
-      
-      return convertedFile;
-    } catch (conversionError) {
-      console.warn('⚠️ HEIC/HEIF conversion failed, using original file:', conversionError);
-      return file;
-    }
-  }
-  
-  // Проверяем размер файла (5 МБ)
-  const maxSize = 5 * 1024 * 1024; // 5 МБ
-  if (file.size <= maxSize) {
-    
-    return file;
-  }
-  
-  return new Promise((resolve, reject) => {
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    const img = new Image();
-    
-    img.onload = () => {
-      // Проверяем, что изображение загрузилось корректно
-      if (img.width === 0 || img.height === 0) {
-        console.warn('⚠️ Image has zero dimensions, using original file');
-        resolve(file);
-        return;
-      }
-      
-      // Устанавливаем размеры canvas (оригинальный размер для достижения 3.4MB)
-      const maxWidth = img.width; // Оригинальный размер
-      const maxHeight = img.height; // Оригинальный размер
-      let { width, height } = img;
-
-      if (width > height) {
-        if (width > maxWidth) {
-          height = (height * maxWidth) / width;
-          width = maxWidth;
-        }
-      } else {
-        if (height > maxHeight) {
-          width = (width * maxHeight) / height;
-          height = maxHeight;
-        }
-      }
-
-      canvas.width = width;
-      canvas.height = height;
-
-      
-
-      // Рисуем изображение на canvas с правильной ориентацией
-      ctx.drawImage(img, 0, 0, width, height);
-      
-      // Конвертируем в blob
-      canvas.toBlob((blob) => {
-        if (blob && blob.size > 0) {
-          const compressedFile = new File([blob], file.name, {
-            type: 'image/jpeg',
-            lastModified: Date.now()
-          });
-          
-          resolve(compressedFile);
-        } else {
-          console.warn('⚠️ Blob creation failed, using original file');
-          resolve(file);
-        }
-      }, 'image/jpeg', 0.8); // Качество 80% для достижения 3.4MB
-    };
-    
-    img.onerror = (error) => {
-      console.warn('⚠️ Image loading failed, using original file:', error);
-      resolve(file);
-    };
-    
-    img.src = URL.createObjectURL(file);
-  });
-};
-
 const CreatePost = () => {
   const navigate = useNavigate();
   const [previewUrl, setPreviewUrl] = useState(null);
@@ -151,12 +48,25 @@ const CreatePost = () => {
   const [originalFileName, setOriginalFileName] = useState('');
   const [compressing, setCompressing] = useState(false);
   const [compressionProgress, setCompressionProgress] = useState(0);
+  const [uploadStatus, setUploadStatus] = useState('');
   const [mediaType, setMediaType] = useState('image');
   const [videoUrl, setVideoUrl] = useState('');
   const [parsedVideoData, setParsedVideoData] = useState(null);
   const [showExternalVideoModal, setShowExternalVideoModal] = useState(false);
 
   const fileInputRef = useRef(null);
+  const previewUrlRef = useRef(null);
+
+  useEffect(() => {
+    if (previewUrlRef.current && previewUrlRef.current !== previewUrl && previewUrlRef.current.startsWith('blob:')) {
+      URL.revokeObjectURL(previewUrlRef.current);
+    }
+    previewUrlRef.current = previewUrl;
+  }, [previewUrl]);
+
+  useEffect(() => () => {
+    if (previewUrlRef.current && previewUrlRef.current.startsWith('blob:')) URL.revokeObjectURL(previewUrlRef.current);
+  }, []);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -190,21 +100,21 @@ const CreatePost = () => {
       if (isVideo) {
         try {
           setCompressionProgress(0);
-          const videoPreviewUrl = URL.createObjectURL(file);
-          setPreviewUrl(videoPreviewUrl);
-          // Сжимаем видео в mp4 с сохранением базового имени
-          const compressed = await compressVideo(file, (p) => setCompressionProgress(p));
-          setCompressedFile(compressed);
+          // ≤ 100 МБ — без изменений, больше — пережатие в браузере
+          const prepared = await prepareVideo(file, (p) => setCompressionProgress(p));
+          setPreviewUrl(URL.createObjectURL(prepared));
+          setCompressedFile(prepared);
           setOriginalFileName(file.name);
         } catch (videoCompressionError) {
-          console.warn('⚠️ Video compression failed, using original file:', videoCompressionError);
-          setCompressedFile(file);
-          setOriginalFileName(file.name);
+          console.warn('⚠️ Video preparation failed:', videoCompressionError);
+          setError(videoCompressionError.message || 'Не удалось обработать видео');
+          setPreviewUrl(null);
+          setCompressedFile(null);
         }
       } else {
         // Для изображений сжимаем
         try {
-          const compressed = await compressImage(file);
+          const compressed = await prepareImage(file, { maxSide: 1600 });
           
           setCompressedFile(compressed);
           setOriginalFileName(file.name);
@@ -250,6 +160,41 @@ const CreatePost = () => {
 
     try {
       const token = localStorage.getItem('token');
+
+      // Новый путь: прямая загрузка в Drive из браузера. При сбое — прежний multipart.
+      let directBody = null;
+      if (compressedFile && !parsedVideoData) {
+        try {
+          const isVideo = compressedFile.type.startsWith('video/');
+          setUploadStatus(isVideo ? 'Uploading video... 0%' : 'Uploading image... 0%');
+          const media = await uploadToDrive(compressedFile, {
+            kind: 'post',
+            name: compressedFile.name,
+            onProgress: (p) => setUploadStatus(`${isVideo ? 'Uploading video' : 'Uploading image'}... ${p}%`),
+          });
+          let preview;
+          if (isVideo) {
+            setUploadStatus('Creating preview...');
+            try {
+              const previewBlob = await makeAnimatedPreview(compressedFile);
+              if (previewBlob) {
+                preview = await uploadToDrive(previewBlob, {
+                  kind: 'preview',
+                  name: previewBlob.type === 'image/webp' ? 'preview.webp' : 'preview.jpg',
+                });
+              }
+            } catch (previewError) {
+              console.warn('⚠️ Preview upload failed, publishing without preview:', previewError);
+            }
+          }
+          directBody = { caption, media, ...(preview ? { preview } : {}) };
+        } catch (directError) {
+          console.warn('⚠️ Direct upload failed, using multipart:', directError);
+          directBody = null;
+        }
+      }
+      setUploadStatus('');
+
       const formData = new FormData();
       
       formData.append('caption', caption);
@@ -268,13 +213,29 @@ const CreatePost = () => {
         
       }
 
-      const response = await fetch(`${API_URL}/api/posts`, {
+      const multipartInit = {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        },
+        headers: { 'Authorization': `Bearer ${token}` },
         body: formData
-      });
+      };
+      let response;
+      if (directBody) {
+        try {
+          response = await fetch(`${API_URL}/api/posts`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify(directBody)
+          });
+        } catch (completeError) {
+          console.warn('⚠️ JSON completion failed, using multipart:', completeError);
+        }
+        if (!response || !response.ok) {
+          console.warn('⚠️ JSON completion rejected, using multipart');
+          response = await fetch(`${API_URL}/api/posts`, multipartInit);
+        }
+      } else {
+        response = await fetch(`${API_URL}/api/posts`, multipartInit);
+      }
 
       
 
@@ -305,6 +266,7 @@ const CreatePost = () => {
       console.error('❌ Post creation error:', error);
       setError(error.message || 'Failed to create post');
     } finally {
+      setUploadStatus('');
       setLoading(false);
     }
   }, [compressedFile, parsedVideoData, caption, originalFileName, navigate]);
@@ -455,6 +417,9 @@ const CreatePost = () => {
           <div className="compression-status">
             {mediaType === 'video' ? `Compressing video... ${compressionProgress}%` : 'Processing image...'}
           </div>
+        )}
+        {loading && uploadStatus && (
+          <div className="compression-status">{uploadStatus}</div>
         )}
 
         {/* Preview of selected content */}
