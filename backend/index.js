@@ -87,7 +87,7 @@ app.set('io', io);
 // Настройки CORS
 const corsOptions = {
   origin: [
-    ...allowedOrigins.filter((o) => o !== 'https://krealgram.vercel.app'), // как было: vercel.app только у сокетов
+    ...allowedOrigins,
     /\.krealgram\.com$/  // Поддержка поддоменов
   ],
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
