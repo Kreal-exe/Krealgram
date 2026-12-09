@@ -5,6 +5,7 @@ const mongoose = require('mongoose');
 const { processYouTubeUrl, createMediaResponse, validateMediaFile } = require('../utils/mediaHelper');
 const googleDrive = require('../config/googleDrive');
 const Post = require('../models/postModel'); // Добавляем импорт Post
+const { parseDirectMedia, finalizeDriveFile, sendUploadError } = require('../utils/directUpload'); // KG10
 const { getMediaUrl } = require('../utils/urlUtils');
 const { sendNewMessageNotification } = require('../utils/emailService');
 
@@ -279,6 +280,26 @@ exports.sendMessage = async (req, res) => {
         await session.abortTransaction();
         await dropUploaded();
         return res.status(400).json({ message: `Media validation failed: ${error.message}` });
+      }
+    } else if (parseDirectMedia(media)) {
+      // KG10: файл загружен браузером напрямую в Drive; url — только из проверенного файла сессии
+      try {
+        const direct = parseDirectMedia(media);
+        const file = await finalizeDriveFile(direct.fileId, direct.uploadToken, req.user, 'message');
+        req.uploadResult = { public_id: file.fileId }; // dropUploaded уберёт файл при ошибке ниже
+        const mediaResponse = {
+          type: file.mimeType.startsWith('image/') ? 'image' : 'video',
+          url: file.url,
+          filename: file.name,
+          size: file.size,
+          mimetype: file.mimeType,
+          fileId: file.fileId
+        };
+        newMessage.media = mediaResponse;
+        newMessage.image = mediaResponse.url;
+      } catch (error) {
+        await session.abortTransaction();
+        return sendUploadError(res, error);
       }
     } else if (youtubeUrl) {
       // B-07: media из тела запроса игнорируется — url только из серверной загрузки

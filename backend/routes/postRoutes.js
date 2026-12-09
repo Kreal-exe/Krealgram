@@ -77,7 +77,7 @@ router.post('/',
           mimetype: req.file.mimetype,
           size: req.file.size
         } : 'No file',
-        body: req.body,
+        body: { ...req.body, media: req.body && req.body.media ? '[direct]' : undefined, preview: req.body && req.body.preview ? '[direct]' : undefined }, // KG10: uploadToken не в лог
         uploadResult: req.uploadResult
       });
 
