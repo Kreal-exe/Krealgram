@@ -9,9 +9,8 @@ export const DEFAULT_BACKEND_URL =
   process.env.SHARE_BACKEND_URL ||
   process.env.BACKEND_PUBLIC_URL ||
   process.env.BACKEND_API_URL ||
-  (process.env.NODE_ENV === 'development'
-    ? 'http://localhost:5000'
-    : 'https://krealgram-backend.onrender.com');
+  process.env.VITE_API_URL ||
+  (process.env.NODE_ENV === 'development' ? 'http://localhost:3000' : '');
 
 const BOT_USER_AGENT_REGEX =
   /(facebookexternalhit|Twitterbot|LinkedInBot|Slackbot|TelegramBot|WhatsApp|Discordbot|vkShare|Pinterest|okhttp|W3C_Validator|Googlebot|bingbot|Applebot|YandexBot|DuckDuckBot|ia_archiver|Facebot|Embedly|Slack-ImgProxy)/i;

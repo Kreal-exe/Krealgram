@@ -1,10 +1,18 @@
 // config.js
+// Адрес API задаётся в Vercel (VITE_API_URL, VITE_SOCKET_URL). Фолбэк на локальный бэкенд — только в dev.
 
-export const REMOTE_URL = import.meta.env.VITE_API_URL || 'https://krealgram-backend.onrender.com';
+const trimSlash = (u) => (u || '').replace(/\/+$/, '');
+const toWs = (url) => url.replace(/^https:\/\//, 'wss://').replace(/^http:\/\//, 'ws://');
+
 export const LOCAL_URL = 'http://localhost:3000';
+export const REMOTE_URL = trimSlash(import.meta.env.VITE_API_URL) || (import.meta.env.DEV ? LOCAL_URL : '');
+
+if (!REMOTE_URL) {
+  console.error('VITE_API_URL не задан: укажите адрес бэкенда в настройках сборки');
+}
 
 export let API_URL = REMOTE_URL;
-export let SOCKET_URL = import.meta.env.VITE_SOCKET_URL || `wss://${REMOTE_URL.split('://')[1]}`;
+export let SOCKET_URL = trimSlash(import.meta.env.VITE_SOCKET_URL) || toWs(REMOTE_URL);
 
 export function setApiUrl(url) {
   API_URL = url || REMOTE_URL;
@@ -39,7 +47,7 @@ export async function checkAndSetApiUrl() {
   // Для доменов Krealgram всегда используем удаленный URL
   if (isKrealgram) {
     setApiUrl(REMOTE_URL);
-    SOCKET_URL = `wss://${REMOTE_URL.split('://')[1]}`;
+    SOCKET_URL = trimSlash(import.meta.env.VITE_SOCKET_URL) || toWs(REMOTE_URL);
     return;
   }
 
@@ -64,20 +72,20 @@ export async function checkAndSetApiUrl() {
 
       if (response.ok && responseBody.status === 'ok') {
         setApiUrl(LOCAL_URL);
-        SOCKET_URL = `ws://${LOCAL_URL.split('://')[1]}`;
+        SOCKET_URL = toWs(LOCAL_URL);
         return;
       }
     } catch (error) {
       // Если локальный бэкенд недоступен, явно переключаемся на удаленный
       setApiUrl(REMOTE_URL);
-      SOCKET_URL = `wss://${REMOTE_URL.split('://')[1]}`;
+      SOCKET_URL = trimSlash(import.meta.env.VITE_SOCKET_URL) || toWs(REMOTE_URL);
       return;
     }
   }
 
   // Если локальный бэкенд недоступен или это не локальная среда - используем удаленный
   setApiUrl(REMOTE_URL);
-  SOCKET_URL = `wss://${REMOTE_URL.split('://')[1]}`;
+  SOCKET_URL = trimSlash(import.meta.env.VITE_SOCKET_URL) || toWs(REMOTE_URL);
 }
 
 // Добавляем функцию для проверки текущего домена
