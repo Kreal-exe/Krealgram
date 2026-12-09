@@ -3,11 +3,20 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt'); // We use bcrypt as installed
 const crypto = require('crypto');
 const { sendPasswordResetEmail, sendEmailVerificationEmail } = require('../utils/emailService');
+const { escapeRegex, hashToken, allStrings } = require('../utils/sanitize');
+
+const FORGOT_PASSWORD_MESSAGE = 'If this email address is registered, password reset instructions have been sent.';
+const RESEND_VERIFICATION_MESSAGE = 'If this email address is registered and not yet verified, a verification email has been sent.';
+const NOT_STRING_MESSAGE = 'Invalid request: all fields must be strings.';
 
 // Register a new user
 exports.register = async (req, res) => {
   try {
     const { username, email, password, avatar } = req.body;
+
+    if (!allStrings(username, email, password) || (avatar !== undefined && typeof avatar !== 'string')) {
+      return res.status(400).json({ message: NOT_STRING_MESSAGE });
+    }
 
     if (!username || !email || !password) {
       return res.status(400).json({ message: 'Please fill in all required fields: username, email, and password.' });
@@ -21,7 +30,7 @@ exports.register = async (req, res) => {
     const existingUser = await User.findOne({
       $or: [
         { email: normalizedEmail },
-        { username: { $regex: new RegExp(`^${trimmedUsername}$`, "i") } }
+        { username: { $regex: new RegExp(`^${escapeRegex(trimmedUsername)}$`, "i") } }
       ]
     });
 
@@ -42,7 +51,7 @@ exports.register = async (req, res) => {
       email: normalizedEmail,
       password: password, // Pass plain password
       avatar: avatar || '',
-      emailVerificationToken: verificationToken,
+      emailVerificationToken: hashToken(verificationToken),
       emailVerificationExpires: Date.now() + 24 * 60 * 60 * 1000, // 24 hours
       isEmailVerified: false
     });
@@ -93,6 +102,10 @@ exports.login = async (req, res) => {
   try {
     const { identifier, password } = req.body;
     
+    if (!allStrings(identifier, password)) {
+      return res.status(400).json({ message: NOT_STRING_MESSAGE });
+    }
+
     if (!identifier || !password) {
       return res.status(400).json({ message: 'Please enter your username/email and password.' });
     }
@@ -104,18 +117,18 @@ exports.login = async (req, res) => {
     const user = await User.findOne({
       $or: [
         { email: trimmedIdentifier.toLowerCase() }, 
-        { username: { $regex: new RegExp(`^${trimmedIdentifier}$`, "i") } }
+        { username: { $regex: new RegExp(`^${escapeRegex(trimmedIdentifier)}$`, "i") } }
       ]
     }).select('+password');
 
     if (!user) {
-      return res.status(401).json({ message: 'User not found or invalid credentials.' });
+      return res.status(401).json({ message: 'Invalid credentials.' });
     }
 
     const isMatch = await bcrypt.compare(password, user.password);
     
     if (!isMatch) {
-      return res.status(401).json({ message: 'Invalid password or invalid credentials.' });
+      return res.status(401).json({ message: 'Invalid credentials.' });
     }
 
     // Check if email is verified
@@ -173,23 +186,29 @@ exports.forgotPassword = async (req, res) => {
   try {
     const { email } = req.body;
 
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(404).json({ message: 'User not found with this email address.' });
+    if (!allStrings(email)) {
+      return res.status(400).json({ message: NOT_STRING_MESSAGE });
     }
 
-    // Generate password reset token
-    const resetToken = crypto.randomBytes(32).toString('hex');
-    user.resetPasswordToken = resetToken;
-    user.resetPasswordExpires = Date.now() + 15 * 60 * 1000; // 15 minutes
-    await user.save();
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = normalizedEmail ? await User.findOne({ email: normalizedEmail }) : null;
 
-    // Send email
-    await sendPasswordResetEmail(email, resetToken);
+    if (user) {
+      // Generate password reset token: user gets the raw one, DB stores sha256 hash
+      const resetToken = crypto.randomBytes(32).toString('hex');
+      user.resetPasswordToken = hashToken(resetToken);
+      user.resetPasswordExpires = Date.now() + 15 * 60 * 1000; // 15 minutes
+      await user.save();
 
-    res.status(200).json({
-      message: 'Password reset instructions have been sent to your email.'
-    });
+      try {
+        await sendPasswordResetEmail(normalizedEmail, resetToken);
+      } catch (mailError) {
+        // Ответ не должен отличаться для существующего и несуществующего адреса
+        console.error('Error sending password reset email:', mailError);
+      }
+    }
+
+    res.status(200).json({ message: FORGOT_PASSWORD_MESSAGE });
   } catch (error) {
     console.error('Error in forgotPassword:', error);
     res.status(500).json({
@@ -206,8 +225,12 @@ exports.resetPassword = async (req, res) => {
   try {
     const { token, newPassword } = req.body;
 
+    if (!allStrings(token, newPassword)) {
+      return res.status(400).json({ message: NOT_STRING_MESSAGE });
+    }
+
     const user = await User.findOne({
-      resetPasswordToken: token,
+      resetPasswordToken: hashToken(token),
       resetPasswordExpires: { $gt: Date.now() }
     });
 
@@ -242,12 +265,16 @@ exports.verifyEmail = async (req, res) => {
   try {
     const { token } = req.body;
 
+    if (!allStrings(token)) {
+      return res.status(400).json({ message: NOT_STRING_MESSAGE });
+    }
+
     if (!token) {
       return res.status(400).json({ message: 'Verification token is required.' });
     }
 
     const user = await User.findOne({
-      emailVerificationToken: token,
+      emailVerificationToken: hashToken(token),
       emailVerificationExpires: { $gt: Date.now() }
     });
 
@@ -272,6 +299,10 @@ exports.verifyEmail = async (req, res) => {
 
     const userResponse = user.toObject();
     delete userResponse.password;
+    delete userResponse.resetPasswordToken;
+    delete userResponse.resetPasswordExpires;
+    delete userResponse.emailVerificationToken;
+    delete userResponse.emailVerificationExpires;
 
     res.status(200).json({
       message: 'Email verified successfully! Welcome to Krealgram.',
@@ -294,31 +325,27 @@ exports.resendVerification = async (req, res) => {
   try {
     const { email } = req.body;
 
-    if (!email) {
+    if (!allStrings(email)) {
+      return res.status(400).json({ message: NOT_STRING_MESSAGE });
+    }
+
+    if (!email.trim()) {
       return res.status(400).json({ message: 'Email is required.' });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() });
-    if (!user) {
-      return res.status(404).json({ message: 'User not found with this email address.' });
+    const user = await User.findOne({ email: email.trim().toLowerCase() });
+
+    // Одинаковый ответ для неизвестного адреса, уже подтверждённого и успешной отправки
+    if (user && !user.isEmailVerified) {
+      const verificationToken = crypto.randomBytes(32).toString('hex');
+      user.emailVerificationToken = hashToken(verificationToken);
+      user.emailVerificationExpires = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
+      await user.save();
+
+      await sendEmailVerificationEmail(user.email, verificationToken, user.username);
     }
 
-    if (user.isEmailVerified) {
-      return res.status(400).json({ message: 'Email is already verified.' });
-    }
-
-    // Generate new verification token
-    const verificationToken = crypto.randomBytes(32).toString('hex');
-    user.emailVerificationToken = verificationToken;
-    user.emailVerificationExpires = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
-    await user.save();
-
-    // Send verification email
-    await sendEmailVerificationEmail(user.email, verificationToken, user.username);
-
-    res.status(200).json({
-      message: 'Verification email has been sent to your email address.'
-    });
+    res.status(200).json({ message: RESEND_VERIFICATION_MESSAGE });
   } catch (error) {
     console.error('Error in resendVerification:', error);
     res.status(500).json({

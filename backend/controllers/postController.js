@@ -146,7 +146,7 @@ exports.createPost = async (req, res) => {
 
     // Населяем пост данными автора
     const populatedPost = await Post.findById(savedPost._id)
-      .populate('author', 'username avatar email followers');
+      .populate('author', 'username avatar followers');
 
     // Добавляем размер файла в ответ, если есть uploadResult
     if (req.uploadResult && req.uploadResult.bytes) {
@@ -228,7 +228,7 @@ exports.getAllPosts = async (req, res) => {
     const currentUserId = req.user?.id; // ID of the current user
 
     const posts = await Post.find()
-      .populate('author', 'username avatar email') // Load author data
+      .populate('author', 'username avatar') // Load author data
       .populate({
         path: 'comments',
         populate: {
@@ -316,7 +316,7 @@ exports.getPostById = async (req, res) => {
     const currentUserId = req.user?.id; // ID of the current user
     
     const post = await Post.findById(postId)
-      .populate('author', 'username avatar email') // Author data
+      .populate('author', 'username avatar') // Author data
       .populate({
         path: 'comments', // Post comments
         populate: {
@@ -539,7 +539,7 @@ exports.getUserPosts = async (req, res) => {
     }
 
     const posts = await Post.find({ author: userId })
-      .populate('author', 'username avatar email') // Although we filter by author, keep it for data consistency
+      .populate('author', 'username avatar') // Although we filter by author, keep it for data consistency
       .populate({
         path: 'comments',
         populate: {

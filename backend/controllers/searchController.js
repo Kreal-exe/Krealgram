@@ -1,6 +1,9 @@
 const User = require('../models/userModel');
 const Post = require('../models/postModel');
+const { escapeRegex } = require('../utils/sanitize');
 const { getMediaUrl, getVideoThumbnailUrl, getReliableThumbnailUrl } = require('../utils/urlUtils');
+
+const MAX_QUERY_LENGTH = 50;
 
 // @desc    Поиск пользователей по имени пользователя (username)
 // @route   GET /api/search/users?q=query&page=1&limit=10
@@ -10,12 +13,16 @@ exports.searchUsers = async (req, res) => {
     const { q, page = 1, limit = 10 } = req.query;
     const currentUserId = req.user?.id; // Может отсутствовать для гостей
 
-    if (!q || q.trim() === '') {
+    if (typeof q !== 'string' || q.trim() === '') {
       return res.status(400).json({ message: 'Search query cannot be empty.' });
     }
 
+    if (q.trim().length > MAX_QUERY_LENGTH) {
+      return res.status(400).json({ message: `Search query is too long (max ${MAX_QUERY_LENGTH} characters).` });
+    }
+
     const searchQuery = q.trim();
-    const regex = new RegExp(searchQuery, 'i'); // 'i' для регистронезависимого поиска
+    const regex = new RegExp(escapeRegex(searchQuery), 'i'); // 'i' для регистронезависимого поиска
 
     const pageNum = parseInt(page, 10);
     const limitNum = parseInt(limit, 10);
@@ -59,12 +66,16 @@ exports.searchAll = async (req, res) => {
   try {
     const { q, userLimit = 10, postLimit = 10 } = req.query;
 
-    if (!q || q.trim() === '') {
+    if (typeof q !== 'string' || q.trim() === '') {
       return res.status(400).json({ message: 'Search query cannot be empty.' });
     }
 
+    if (q.trim().length > MAX_QUERY_LENGTH) {
+      return res.status(400).json({ message: `Search query is too long (max ${MAX_QUERY_LENGTH} characters).` });
+    }
+
     const searchQuery = q.trim();
-    const regex = new RegExp(searchQuery, 'i');
+    const regex = new RegExp(escapeRegex(searchQuery), 'i');
 
     const usersPromise = User.find({ username: regex })
       .select('username avatar bio followers following')

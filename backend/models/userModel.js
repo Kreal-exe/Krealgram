@@ -75,14 +75,14 @@ const userSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Comment'
   }],
-  resetPasswordToken: String,
-  resetPasswordExpires: Date,
+  resetPasswordToken: { type: String, select: false },
+  resetPasswordExpires: { type: Date, select: false },
   isEmailVerified: {
     type: Boolean,
     default: false
   },
-  emailVerificationToken: String,
-  emailVerificationExpires: Date
+  emailVerificationToken: { type: String, select: false },
+  emailVerificationExpires: { type: Date, select: false }
 }, { 
   timestamps: true,
   toJSON: { virtuals: true },
