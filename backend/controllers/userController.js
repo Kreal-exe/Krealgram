@@ -7,6 +7,46 @@ const googleDrive = require('../config/googleDrive');
 const path = require('path');
 const fs = require('fs').promises;
 const { escapeRegex } = require('../utils/sanitize');
+const { parseLimit, parsePage } = require('../utils/requestHelpers');
+
+const isValidId = (id) => typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id) && mongoose.isValidObjectId(id); // 24 hex: isValidObjectId сам пропускает любую строку из 12 символов
+
+// B-47: страница списка подписчиков/подписок. Ответ прежней формы ({followers} или {following}) плюс поля пагинации.
+const getUserListPage = async (req, res, field, okMessage, errMessage) => {
+  try {
+    const { userId } = req.params;
+    if (!isValidId(userId)) {
+      return res.status(400).json({ message: 'Некорректный ID пользователя.' });
+    }
+    const page = parsePage(req.query.page);
+    const limit = parseLimit(req.query.limit, 50, 100);
+    const skip = (page - 1) * limit;
+
+    const user = await User.findById(userId).select(field).lean();
+    if (!user) {
+      return res.status(404).json({ message: 'Пользователь не найден.' });
+    }
+
+    const allIds = user[field] || [];
+    const pageIds = allIds.slice(skip, skip + limit);
+    const found = pageIds.length > 0
+      ? await User.find({ _id: { $in: pageIds } }).select('username avatar _id bio').lean()
+      : [];
+    const byId = new Map(found.map(u => [String(u._id), u]));
+    const list = pageIds.map(id => byId.get(String(id))).filter(Boolean);
+
+    res.status(200).json({
+      message: okMessage,
+      [field]: list,
+      currentPage: page,
+      totalPages: Math.ceil(allIds.length / limit),
+      totalCount: allIds.length
+    });
+  } catch (error) {
+    console.error(errMessage, error);
+    res.status(500).json({ message: errMessage, error: error.message });
+  }
+};
 
 // Белый список полей публичного профиля. followers/following нужны только для счётчиков
 // и isFollowedByCurrentUser, в ответ не попадают (см. PUBLIC_PROFILE_KEYS).
@@ -472,16 +512,19 @@ exports.toggleFollowUser = async (req, res) => {
     return res.status(400).json({ message: 'Вы не можете подписаться на самого себя.' });
   }
 
-  const session = await mongoose.startSession();
-  session.startTransaction();
+  if (!isValidId(userIdToFollow)) {
+    return res.status(400).json({ message: 'Некорректный ID пользователя.' });
+  }
 
+  let session = null;
   try {
+    session = await mongoose.startSession();
+    session.startTransaction();
     const currentUser = await User.findById(currentUserId).session(session);
     const userToFollow = await User.findById(userIdToFollow).session(session);
 
     if (!currentUser || !userToFollow) {
       await session.abortTransaction();
-      session.endSession();
       return res.status(404).json({ message: 'Один из пользователей не найден.' });
     }
 
@@ -490,8 +533,7 @@ exports.toggleFollowUser = async (req, res) => {
     if (isFollowAction) {
       if (isAlreadyFollowing) {
         await session.abortTransaction();
-        session.endSession();
-        return res.status(400).json({ message: 'Вы уже подписаны на этого пользователя.' });
+          return res.status(400).json({ message: 'Вы уже подписаны на этого пользователя.' });
       }
       
       currentUser.following.push(userIdToFollow);
@@ -504,8 +546,7 @@ exports.toggleFollowUser = async (req, res) => {
     } else {
       if (!isAlreadyFollowing) {
         await session.abortTransaction();
-        session.endSession();
-        return res.status(400).json({ message: 'Вы не подписаны на этого пользователя.' });
+          return res.status(400).json({ message: 'Вы не подписаны на этого пользователя.' });
       }
       
       currentUser.following.pull(userIdToFollow);
@@ -521,7 +562,6 @@ exports.toggleFollowUser = async (req, res) => {
     await userToFollow.save({ session });
 
     await session.commitTransaction();
-    session.endSession();
 
     const updatedUserToFollowData = await User.findById(userIdToFollow).select('followers following').lean();
 
@@ -533,72 +573,29 @@ exports.toggleFollowUser = async (req, res) => {
     });
 
   } catch (error) {
-    await session.abortTransaction();
-    session.endSession();
+    try {
+      if (session && session.inTransaction()) await session.abortTransaction();
+    } catch (abortError) {
+      console.error('Error aborting transaction:', abortError);
+    }
     console.error('Ошибка при подписке/отписке:', error);
     res.status(500).json({ message: 'На сервере произошла ошибка.', error: error.message });
+  } finally {
+    if (session) session.endSession();
   }
 };
 
 // @desc    Получить список подписчиков пользователя
 // @route   GET /api/users/:userId/followers
 // @access  Public
-exports.getFollowersList = async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const user = await User.findById(userId)
-      .populate({
-        path: 'followers',
-        select: 'username avatar _id bio'
-      })
-      .select('followers');
-
-    if (!user) {
-      return res.status(404).json({ message: 'Пользователь не найден.' });
-    }
-
-    res.status(200).json({
-      message: 'Список подписчиков успешно получен',
-      followers: user.followers
-    });
-  } catch (error) {
-    console.error('Ошибка получения списка подписчиков:', error);
-    if (error.kind === 'ObjectId') {
-        return res.status(400).json({ message: 'Некорректный ID пользователя.' });
-    }
-    res.status(500).json({ message: 'На сервере произошла ошибка при получении списка подписчиков.', error: error.message });
-  }
-};
+exports.getFollowersList = (req, res) =>
+  getUserListPage(req, res, 'followers', 'Список подписчиков успешно получен', 'На сервере произошла ошибка при получении списка подписчиков.');
 
 // @desc    Получить список подписок пользователя
 // @route   GET /api/users/:userId/following
 // @access  Public
-exports.getFollowingList = async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const user = await User.findById(userId)
-      .populate({
-        path: 'following',
-        select: 'username avatar _id bio'
-      })
-      .select('following');
-
-    if (!user) {
-      return res.status(404).json({ message: 'Пользователь не найден.' });
-    }
-
-    res.status(200).json({
-      message: 'Список подписок успешно получен',
-      following: user.following
-    });
-  } catch (error) {
-    console.error('Ошибка получения списка подписок:', error);
-    if (error.kind === 'ObjectId') {
-        return res.status(400).json({ message: 'Некорректный ID пользователя.' });
-    }
-    res.status(500).json({ message: 'На сервере произошла ошибка при получении списка подписок.', error: error.message });
-  }
-};
+exports.getFollowingList = (req, res) =>
+  getUserListPage(req, res, 'following', 'Список подписок успешно получен', 'На сервере произошла ошибка при получении списка подписок.');
 
 // @desc    Удалить подписчика (только владелец профиля)
 // @route   DELETE /api/users/:userId/followers/:followerId
@@ -612,22 +609,24 @@ exports.removeFollower = async (req, res) => {
     return res.status(403).json({ message: 'Доступ запрещен. Вы можете удалять подписчиков только со своего профиля.' });
   }
 
-  const session = await mongoose.startSession();
-  session.startTransaction();
+  if (!isValidId(followerId) || !isValidId(userId)) {
+    return res.status(400).json({ message: 'Некорректный ID пользователя.' });
+  }
 
+  let session = null;
   try {
+    session = await mongoose.startSession();
+    session.startTransaction();
     const profileOwner = await User.findById(userId).session(session);
     const followerUser = await User.findById(followerId).session(session);
 
     if (!profileOwner) {
       await session.abortTransaction();
-      session.endSession();
       return res.status(404).json({ message: 'Профиль не найден.' });
     }
 
     if (!followerUser) {
       await session.abortTransaction();
-      session.endSession();
       return res.status(404).json({ message: 'Подписчик не найден.' });
     }
 
@@ -635,7 +634,6 @@ exports.removeFollower = async (req, res) => {
     const isFollower = profileOwner.followers.some(id => id.equals(followerId));
     if (!isFollower) {
       await session.abortTransaction();
-      session.endSession();
       return res.status(400).json({ message: 'Пользователь не является подписчиком.' });
     }
 
@@ -655,7 +653,6 @@ exports.removeFollower = async (req, res) => {
     });
 
     await session.commitTransaction();
-    session.endSession();
 
     // Получаем обновленные счетчики
     const updatedProfileOwner = await User.findById(userId).select('followers following').lean();
@@ -667,9 +664,14 @@ exports.removeFollower = async (req, res) => {
     });
 
   } catch (error) {
-    await session.abortTransaction();
-    session.endSession();
+    try {
+      if (session && session.inTransaction()) await session.abortTransaction();
+    } catch (abortError) {
+      console.error('Error aborting transaction:', abortError);
+    }
     console.error('Ошибка при удалении подписчика:', error);
     res.status(500).json({ message: 'На сервере произошла ошибка при удалении подписчика.', error: error.message });
+  } finally {
+    if (session) session.endSession();
   }
 }; 

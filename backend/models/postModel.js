@@ -110,15 +110,6 @@ postSchema.virtual('likesCount').get(function() {
 postSchema.set('toJSON', { virtuals: true });
 postSchema.set('toObject', { virtuals: true });
 
-// Middleware for cascading delete of comments when a post is deleted
-postSchema.pre('remove', async function(next) {
-    const Post = this;
-    try {
-        await mongoose.model('Comment').deleteMany({ post: Post._id });
-        next();
-    } catch (error) {
-        next(error);
-    }
-});
+// Каскадное удаление комментариев, лайков и уведомлений поста — в postController.deletePost (B-35)
 
 module.exports = mongoose.model('Post', postSchema); 

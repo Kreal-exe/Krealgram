@@ -7,8 +7,27 @@ const googleDrive = require('../config/googleDrive');
 const Post = require('../models/postModel'); // Добавляем импорт Post
 const { getMediaUrl } = require('../utils/urlUtils');
 const { sendNewMessageNotification } = require('../utils/emailService');
-// Удаляем импорт onlineUsers и io
-// const { onlineUsers, io } = require('../index');
+
+const isValidId = (id) => typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id) && mongoose.isValidObjectId(id); // 24 hex: isValidObjectId сам пропускает любую строку из 12 символов
+
+// B-46: ключ пары участников (отсортированные id). Уникальный partial-индекс по нему
+// не трогает старые диалоги без поля, поэтому миграция не нужна.
+const pairKeyOf = (a, b) => [String(a), String(b)].sort().join(':');
+
+// Найти диалог пары или атомарно создать (upsert по pairKey). Всё в сессии отправки:
+// при гонке уникальный индекс не даёт создать второй диалог, а проигравшая транзакция откатится.
+const findOrCreateConversation = async (senderId, recipientId, session) => {
+  const existing = await Conversation.findOne({
+    participants: { $all: [senderId, recipientId] }
+  }).session(session);
+  if (existing) return existing;
+  const pairKey = pairKeyOf(senderId, recipientId);
+  return Conversation.findOneAndUpdate(
+    { pairKey },
+    { $setOnInsert: { pairKey, participants: [senderId, recipientId], messages: [] } },
+    { upsert: true, new: true, session }
+  );
+};
 
 // @desc    Получение списка диалогов пользователя
 // @route   GET /api/conversations
@@ -20,7 +39,7 @@ exports.getConversations = async (req, res) => {
     const conversations = await Conversation.find({ participants: userId })
       .populate({
         path: 'participants',
-        select: 'username avatar email isOnline lastActive',
+        select: 'username avatar isOnline lastActive',
         match: { _id: { $ne: userId } } // Получаем только другого участника, а не себя
       })
       .sort({ lastMessageAt: -1 })
@@ -74,6 +93,9 @@ exports.getMessagesForConversation = async (req, res) => {
   try {
     const { conversationId } = req.params;
     const userId = req.user.id;
+    if (!isValidId(conversationId)) {
+      return res.status(400).json({ message: 'Invalid conversation ID.' });
+    }
     const limit = parseLimit(req.query.limit, 20); // Количество сообщений на запрос
     const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0); // Смещение от конца
 
@@ -156,10 +178,21 @@ exports.getMessagesForConversation = async (req, res) => {
 // @route   POST /api/conversations/:recipientId/messages (или просто /api/conversations/send)
 // @access  Private
 exports.sendMessage = async (req, res) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
+  let session = null;
+  // B-36: файл уже на Drive, а дальше случилась ошибка: не оставляем сироту
+  const dropUploaded = async () => {
+    const fileId = req.uploadResult && req.uploadResult.public_id;
+    if (!fileId) return;
+    try {
+      await googleDrive.deleteFile(fileId);
+    } catch (e) {
+      console.error('[SEND_MESSAGE] Не удалось удалить загруженный файл:', e && e.message);
+    }
+  };
 
   try {
+    session = await mongoose.startSession();
+    session.startTransaction();
     const { text, media, youtubeUrl, sharedPost: sharedPostString } = req.body;
     const recipientId = req.params.recipientId;
     const senderId = req.user._id;
@@ -167,24 +200,14 @@ exports.sendMessage = async (req, res) => {
     // Получаем глобальный объект io из req, если он был установлен в middleware
     const io = req.app.get('io');
 
-    if (!recipientId) {
+    if (!recipientId || !isValidId(recipientId)) {
       await session.abortTransaction();
-      session.endSession();
+      await dropUploaded();
       return res.status(400).json({ message: 'Message recipient not specified.' });
     }
 
-    // Проверяем, существует ли диалог
-    let conversation = await Conversation.findOne({
-      participants: { $all: [senderId, recipientId] }
-    }).session(session);
-
-    // Если диалога нет, создаем новый
-    if (!conversation) {
-      conversation = new Conversation({
-        participants: [senderId, recipientId],
-        messages: []
-      });
-    }
+    // Находим диалог пары или создаём атомарно (B-46)
+    let conversation = await findOrCreateConversation(senderId, recipientId, session);
 
     const newMessage = {
       sender: senderId,
@@ -253,7 +276,7 @@ exports.sendMessage = async (req, res) => {
       } catch (error) {
         console.error('❌ Ошибка валидации медиа:', error);
         await session.abortTransaction();
-        session.endSession();
+        await dropUploaded();
         return res.status(400).json({ message: `Media validation failed: ${error.message}` });
       }
     } else if (youtubeUrl) {
@@ -266,7 +289,6 @@ exports.sendMessage = async (req, res) => {
       } catch (error) {
         console.error('❌ Ошибка обработки YouTube URL:', error);
         await session.abortTransaction();
-        session.endSession();
         return res.status(400).json({ message: `YouTube URL validation failed: ${error.message}` });
       }
     }
@@ -277,7 +299,6 @@ exports.sendMessage = async (req, res) => {
 
     await conversation.save({ session });
     await session.commitTransaction();
-    session.endSession();
 
     // Населяем данные последнего сообщения для немедленного отображения на клиенте
     const lastMessageIndex = conversation.messages.length - 1;
@@ -333,7 +354,8 @@ exports.sendMessage = async (req, res) => {
       io.to(recipientId).emit('newMessage', {
         conversationId: conversation._id,
         message: socketMessage,
-        sender: req.user
+        // B-11: только публичные поля, не весь документ пользователя
+        sender: { _id: req.user._id, username: req.user.username, avatar: req.user.avatar }
       });
     }
 
@@ -440,15 +462,16 @@ exports.sendMessage = async (req, res) => {
   } catch (error) {
     console.error('Error sending message:', error);
     try {
-      if (session.inTransaction()) {
+      if (session && session.inTransaction()) {
         await session.abortTransaction();
       }
     } catch (abortError) {
       console.error('Error aborting transaction:', abortError);
-    } finally {
-      session.endSession();
     }
+    await dropUploaded();
     res.status(500).json({ message: 'Server error while sending message.', error: safeError(error) });
+  } finally {
+    if (session) session.endSession();
   }
 };
 
@@ -456,11 +479,16 @@ exports.sendMessage = async (req, res) => {
 // @route   DELETE /api/conversations/messages/:messageId
 // @access  Private
 exports.deleteMessage = async (req, res) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
+  let session = null;
 
   try {
+    session = await mongoose.startSession();
+    session.startTransaction();
     const messageId = req.params.messageId;
+    if (!isValidId(messageId)) {
+      await session.abortTransaction();
+      return res.status(400).json({ message: 'Invalid message ID.' });
+    }
     const userId = req.user._id;
 
     // Находим сообщение и проверяем права на удаление
@@ -471,7 +499,6 @@ exports.deleteMessage = async (req, res) => {
 
     if (!conversation) {
       await session.abortTransaction();
-      session.endSession();
       return res.status(404).json({ message: 'Message not found or you do not have permission to delete it.' });
     }
 
@@ -480,14 +507,12 @@ exports.deleteMessage = async (req, res) => {
 
     if (!messageToDelete) {
       await session.abortTransaction();
-      session.endSession();
       return res.status(404).json({ message: 'Message not found.' });
     }
 
     // Проверяем, что удаляющий пользователь является отправителем сообщения
     if (messageToDelete.sender.toString() !== userId.toString()) {
       await session.abortTransaction();
-      session.endSession();
       return res.status(403).json({ message: 'You can only delete your own messages.' });
     }
 
@@ -526,7 +551,6 @@ exports.deleteMessage = async (req, res) => {
 
     await conversation.save({ session });
     await session.commitTransaction();
-    session.endSession();
 
     res.status(200).json({ 
       message: 'Message deleted successfully',
@@ -536,14 +560,14 @@ exports.deleteMessage = async (req, res) => {
   } catch (error) {
     console.error('Error deleting message:', error);
     try {
-      if (session.inTransaction()) {
+      if (session && session.inTransaction()) {
         await session.abortTransaction();
       }
     } catch (abortError) {
       console.error('Error aborting transaction:', abortError);
-    } finally {
-      session.endSession();
     }
     res.status(500).json({ message: 'Server error while deleting message.', error: safeError(error) });
+  } finally {
+    if (session) session.endSession();
   }
 };

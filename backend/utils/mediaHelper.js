@@ -18,7 +18,7 @@ const getMediaConfig = () => {
         'image/x-heic',   // Альтернативный MIME для HEIC
         'image/x-heif'    // Альтернативный MIME для HEIF
       ],
-      video: ['video/mp4', 'video/webm', 'video/ogg']
+      video: ['video/mp4', 'video/webm', 'video/ogg', 'video/quicktime'] // quicktime: multer его пропускает (iPhone .mov), списки сведены (B-36)
     }
   };
 };

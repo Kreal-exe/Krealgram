@@ -1,6 +1,7 @@
 const UserNotifications = require('../models/notificationModel');
 const { parseLimit, parsePage, safeError } = require('../utils/requestHelpers');
 const User = require('../models/userModel');
+const mongoose = require('mongoose');
 
 // Добавляем отладочную информацию о посте
 const processNotificationPost = (post) => {
@@ -34,23 +35,34 @@ exports.getNotifications = async (req, res) => {
   const skip = (page - 1) * limit;
 
   try {
-    const userNotifications = await UserNotifications.findOne({ userId })
-      .populate('notifications.sender', 'username avatar')
-      .populate({
-        path: 'notifications.post',
-        select: '_id caption image imageUrl videoUrl mediaType thumbnailUrl youtubeData author',
-        populate: [
-          {
-            path: 'author',
-            select: 'username avatar'
-          },
-          {
-            path: 'youtubeData',
-            select: 'thumbnailUrl'
-          }
-        ]
-      })
-      .lean();
+    // B-19: пагинация в БД. Массив уведомлений хранится новыми вперёд ($position: 0),
+    // поэтому $slice(skip, limit) отдаёт нужную страницу без загрузки и populate всего массива.
+    const pipeline = [
+      { $match: { userId: new mongoose.Types.ObjectId(userId) } },
+      {
+        $project: {
+          unreadCount: 1,
+          totalNotifications: { $size: { $ifNull: ['$notifications', []] } },
+          notifications: { $slice: [{ $ifNull: ['$notifications', []] }, skip, limit] }
+        }
+      }
+    ];
+    const [aggregated] = await UserNotifications.aggregate(pipeline);
+
+    let userNotifications = null;
+    if (aggregated) {
+      userNotifications = await UserNotifications.populate(aggregated, [
+        { path: 'notifications.sender', select: 'username avatar' },
+        {
+          path: 'notifications.post',
+          select: '_id caption image imageUrl videoUrl mediaType thumbnailUrl youtubeData author',
+          populate: [
+            { path: 'author', select: 'username avatar' },
+            { path: 'youtubeData', select: 'thumbnailUrl' }
+          ]
+        }
+      ]);
+    }
 
     if (!userNotifications) {
       return res.json({
@@ -64,8 +76,6 @@ exports.getNotifications = async (req, res) => {
 
     // Sort notifications by creation date (newest first) and apply pagination
     const sortedNotifications = userNotifications.notifications
-      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-      .slice(skip, skip + limit)
       .map(notification => {
         // Обработка превью для поста
         if (notification.post) {
@@ -74,7 +84,7 @@ exports.getNotifications = async (req, res) => {
         return notification;
       });
 
-    const totalNotifications = userNotifications.notifications.length;
+    const totalNotifications = userNotifications.totalNotifications || 0;
     const unreadCount = userNotifications.unreadCount || 0;
     
     res.json({
@@ -212,22 +222,19 @@ exports.addNotification = async (recipientId, notificationData) => {
       post: notificationData.post,
     };
 
-    // For likes and follows - prevent duplicates
+    // For likes and follows - prevent duplicates атомарно (B-46):
+    // условие "такого уведомления ещё нет" входит в фильтр одного findOneAndUpdate.
+    // Если документ есть, а уведомление уже лежит в нём, upsert упрётся в unique userId (E11000) — дубль не создан.
     if (notificationData.type === 'like' || notificationData.type === 'follow') {
-      const existing = await UserNotifications.findOne({
-        userId: recipientId,
-        notifications: {
+      findQuery.notifications = {
+        $not: {
           $elemMatch: {
             type: notificationData.type,
             sender: notificationData.sender,
             post: notificationData.post || null
           }
         }
-      });
-
-      if (existing) {
-        return; // Notification already exists, do nothing
-      }
+      };
     }
 
     const update = {
@@ -248,6 +255,9 @@ exports.addNotification = async (recipientId, notificationData) => {
     await UserNotifications.findOneAndUpdate(findQuery, update, options);
 
   } catch (error) {
+    if (error && error.code === 11000) {
+      return; // Notification already exists (race), nothing to do
+    }
     console.error('Error adding notification:', error);
   }
 };

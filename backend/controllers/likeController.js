@@ -11,15 +11,19 @@ exports.toggleLikePost = async (req, res) => {
   const { postId } = req.params;
   const userId = req.user.id;
 
-  const session = await mongoose.startSession();
-  session.startTransaction();
+  if (typeof postId !== 'string' || !/^[0-9a-fA-F]{24}$/.test(postId) || !mongoose.isValidObjectId(postId)) {
+    return res.status(400).json({ message: 'Invalid post ID.' });
+  }
 
+  let session = null;
   try {
+    session = await mongoose.startSession();
+    session.startTransaction();
+
     // Find post and check its existence
     const post = await Post.findById(postId).session(session);
     if (!post) {
       await session.abortTransaction();
-      session.endSession();
       return res.status(404).json({ message: 'Post not found.' });
     }
 
@@ -29,19 +33,18 @@ exports.toggleLikePost = async (req, res) => {
     if (existingLike) {
       // --- UNLIKE LOGIC ---
       // Remove like from all collections
-      await Promise.all([
-        Like.findByIdAndDelete(existingLike._id, { session }),
-        Post.updateOne(
-          { _id: postId },
-          { $pull: { likes: userId } },
-          { session }
-        ),
-        User.updateOne(
-          { _id: userId },
-          { $pull: { likes: postId } },
-          { session }
-        )
-      ]);
+      // B-45: операции одной транзакции выполняются последовательно
+      await Like.findByIdAndDelete(existingLike._id, { session });
+      await Post.updateOne(
+        { _id: postId },
+        { $pull: { likes: userId } },
+        { session }
+      );
+      await User.updateOne(
+        { _id: userId },
+        { $pull: { likes: postId } },
+        { session }
+      );
 
       // Remove notification about like
       if (post.author.toString() !== userId.toString()) {
@@ -55,19 +58,17 @@ exports.toggleLikePost = async (req, res) => {
     } else {
       // --- LIKE LOGIC ---
       // Add like to all collections
-      await Promise.all([
-        new Like({ user: userId, post: postId }).save({ session }),
-        Post.updateOne(
-          { _id: postId },
-          { $addToSet: { likes: userId } },
-          { session }
-        ),
-        User.updateOne(
-          { _id: userId },
-          { $addToSet: { likes: postId } },
-          { session }
-        )
-      ]);
+      await new Like({ user: userId, post: postId }).save({ session });
+      await Post.updateOne(
+        { _id: postId },
+        { $addToSet: { likes: userId } },
+        { session }
+      );
+      await User.updateOne(
+        { _id: userId },
+        { $addToSet: { likes: postId } },
+        { session }
+      );
 
       // Create notification about like
       if (post.author.toString() !== userId.toString()) {
@@ -80,7 +81,6 @@ exports.toggleLikePost = async (req, res) => {
     }
 
     await session.commitTransaction();
-    session.endSession();
 
     // Get updated post with actual like count
     const updatedPost = await Post.findById(postId)
@@ -97,9 +97,14 @@ exports.toggleLikePost = async (req, res) => {
     });
 
   } catch (error) {
-    await session.abortTransaction();
-    session.endSession();
+    try {
+      if (session && session.inTransaction()) await session.abortTransaction();
+    } catch (abortError) {
+      console.error('Error aborting transaction:', abortError);
+    }
     console.error('Error toggling like:', error);
     res.status(500).json({ message: 'Server error.' });
+  } finally {
+    if (session) session.endSession();
   }
 };

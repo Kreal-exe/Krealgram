@@ -100,7 +100,7 @@ const get = (srv, path, headers = {}) =>
       const res = fakeRes();
       await conversationController.sendMessage({
         user: { _id: 'u1' },
-        params: { recipientId: 'u2' },
+        params: { recipientId: '64b000000000000000000002' },
         app: { get: () => null },
         body: { text: 'hi', media: { type: 'image', url: 'https://drive.google.com/uc?id=VICTIM' } },
         ...reqExtra
@@ -146,7 +146,10 @@ const get = (srv, path, headers = {}) =>
   // (4) админ-роуты: без токена 401, не-админ 403, админ проходит гейт
   await check('4 admin-роут: без токена 401, не-админ 403, без ADMIN_USER_IDS 403, админ -> не 401/403', async () => {
     const origFindById = User.findById;
-    User.findById = async (id) => ({ _id: id, save: async () => {} });
+    // KG4: authMiddleware грузит узко (.select) и пишет lastActive через updateOne
+    const origUpdateOne = User.updateOne;
+    User.updateOne = async () => ({});
+    User.findById = (id) => { const p = Promise.resolve({ _id: id, save: async () => {} }); p.select = () => p; return p; };
     const adminRoutes = require('../routes/adminRoutes');
     const app = express();
     app.use('/api/admin', adminRoutes);
@@ -167,6 +170,7 @@ const get = (srv, path, headers = {}) =>
     } finally {
       delete process.env.ADMIN_USER_IDS;
       User.findById = origFindById;
+      User.updateOne = origUpdateOne;
       srv.close();
     }
   });

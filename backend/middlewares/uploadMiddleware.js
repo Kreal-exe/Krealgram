@@ -4,6 +4,7 @@ const fs = require('fs');
 const fsPromises = require('fs').promises;
 const { imageCompressor } = require('../utils/imageCompressor');
 const googleDrive = require('../config/googleDrive');
+const { validateMediaFile } = require('../utils/mediaHelper');
 
 const TEMP_INPUT_DIR = path.resolve(process.cwd(), 'temp/input');
 const TEMP_OUTPUT_DIR = path.resolve(process.cwd(), 'temp/output');
@@ -166,8 +167,9 @@ const uploadToGoogleDrive = async (req, res, next) => {
         next();
         return;
       } catch (compressionError) {
-        console.error('[IMAGE_COMPRESSION] Ошибка сжатия:', compressionError);
-        // Продолжаем с оригинальным файлом
+        console.error('[IMAGE_COMPRESSION] Ошибка сжатия/загрузки:', compressionError);
+        // B-25: ошибка не глотается, запрос завершается через внешний catch -> next(err)
+        throw compressionError;
       }
     }
 
@@ -239,7 +241,11 @@ const uploadToGoogleDrive = async (req, res, next) => {
       console.log(`[UPLOAD_RESULT] Размер загруженного файла: ${fileBuffer.length} байт (${(fileBuffer.length / (1024 * 1024)).toFixed(2)} MB)`);
 
       next();
+      return;
     }
+
+    // B-25: ни изображение, ни видео — запрос не должен зависнуть
+    throw new Error(`Unsupported file type: ${fileMimetype}`);
   } catch (error) {
     console.error('[UPLOAD_MIDDLEWARE] Ошибка загрузки:', error);
 
@@ -259,7 +265,29 @@ const uploadToGoogleDrive = async (req, res, next) => {
   }
 };
 
+// B-36: тип и размер файла сообщения проверяются ДО загрузки на Drive
+const validateMessageUpload = async (req, res, next) => {
+  if (!req.file) {
+    return next();
+  }
+  try {
+    const type = req.file.mimetype.startsWith('image/') ? 'image' : 'video';
+    validateMediaFile(req.file, type);
+    return next();
+  } catch (error) {
+    try {
+      if (req.file.path && fs.existsSync(req.file.path)) {
+        await fsPromises.unlink(req.file.path);
+      }
+    } catch (cleanupErr) {
+      console.warn('[UPLOAD_MIDDLEWARE] Temp cleanup failed:', cleanupErr?.message);
+    }
+    return res.status(400).json({ message: `Media validation failed: ${error.message}` });
+  }
+};
+
 module.exports = {
   upload,
   uploadToGoogleDrive,
+  validateMessageUpload,
 }; 

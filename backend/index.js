@@ -154,85 +154,6 @@ app.get('/health', (req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
-// System status route for monitoring
-app.get('', (req, res) => {
-  try {
-    const memoryUsage = process.memoryUsage();
-    const os = require('os');
-    const fs = require('fs');
-    const path = require('path');
-    
-    const formatMemory = (bytes) => (bytes / 1024 / 1024).toFixed(2) + ' MB';
-    const formatBytes = (bytes) => (bytes / 1024 / 1024).toFixed(2) + ' MB';
-    
-    // Получаем размер temp папки
-    const tempPath = path.join(__dirname, 'temp');
-    let tempSize = 0;
-    let tempFileCount = 0;
-    
-    if (fs.existsSync(tempPath)) {
-      const getDirSize = (dir) => {
-        let size = 0;
-        let count = 0;
-        try {
-          const files = fs.readdirSync(dir);
-          for (const file of files) {
-            const filePath = path.join(dir, file);
-            const stats = fs.statSync(filePath);
-            if (stats.isDirectory()) {
-              const subResult = getDirSize(filePath);
-              size += subResult.size;
-              count += subResult.count;
-            } else {
-              size += stats.size;
-              count++;
-            }
-          }
-        } catch (error) {
-          console.error('Error calculating directory size:', error.message);
-        }
-        return { size, count };
-      };
-      
-      const tempResult = getDirSize(tempPath);
-      tempSize = tempResult.size;
-      tempFileCount = tempResult.count;
-    }
-    
-    res.status(200).json({
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-      memory: {
-        rss: formatMemory(memoryUsage.rss),
-        heapTotal: formatMemory(memoryUsage.heapTotal),
-        heapUsed: formatMemory(memoryUsage.heapUsed),
-        external: formatMemory(memoryUsage.external),
-        arrayBuffers: formatMemory(memoryUsage.arrayBuffers)
-      },
-      system: {
-        totalMemory: formatMemory(os.totalmem()),
-        freeMemory: formatMemory(os.freemem()),
-        cpuUsage: os.loadavg(),
-        platform: os.platform(),
-        arch: os.arch(),
-        nodeVersion: process.version
-      },
-      storage: {
-        tempDirectorySize: formatBytes(tempSize),
-        tempFileCount: tempFileCount,
-        tempDirectoryPath: tempPath
-      }
-    });
-  } catch (error) {
-    res.status(500).json({
-      status: 'error',
-      message: error.message,
-      timestamp: new Date().toISOString()
-    });
-  }
-});
-
 app.use('/api/admin', adminRoutes);
 
 // Старые ссылки и письма: байты медиа Render не отдаёт (KG1), только редирект на CDN Google / Worker.
@@ -317,9 +238,10 @@ app.use(require('./middlewares/errorHandler'));
 
 const PORT = process.env.PORT || 3000;
 
-// Запуск сервера с обработкой ошибок
+// Запуск сервера с обработкой ошибок.
+// B-11: один http.Server — тот же, к которому прикреплён socket.io, и он же слушает порт.
 const startServer = () => {
-  const httpServer = app.listen(PORT, () => {
+  httpServer.listen(PORT, () => {
     console.log(`[SERVER] 🚀 Server running on port ${PORT}`);
     startUserStatusUpdater();
     resetAllUsersToOffline();
@@ -328,23 +250,10 @@ const startServer = () => {
   httpServer.on('error', (error) => {
     if (error.code === 'EADDRINUSE') {
       console.error(`[SERVER] ❌ Port ${PORT} is already in use`);
-      console.log('[SERVER] 🔄 Trying to kill existing process...');
-      
-      // Пытаемся найти и убить процесс на порту 3000
-      const { exec } = require('child_process');
-      exec(`lsof -ti:${PORT} | xargs kill -9`, (err) => {
-        if (err) {
-          console.error('[SERVER] ❌ Failed to kill existing process:', err);
-          process.exit(1);
-        } else {
-          console.log('[SERVER] ✅ Existing process killed, restarting...');
-          setTimeout(startServer, 1000);
-        }
-      });
     } else {
       console.error('[SERVER] ❌ Server error:', error);
-      process.exit(1);
     }
+    process.exit(1);
   });
 
   return httpServer;

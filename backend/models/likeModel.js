@@ -19,6 +19,7 @@ const likeSchema = new mongoose.Schema({
 likeSchema.index({ user: 1, post: 1 }, { unique: true });
 
 // Дополнительные индексы, если потребуются для специфических запросов
-// likeSchema.index({ post: 1, createdAt: -1 }); // Например, для получения лайков поста, отсортированных по времени
+// B-20: Like.find({ post }) и подсчёт лайков поста (не unique, на существующих данных упасть не может)
+likeSchema.index({ post: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Like', likeSchema); 
