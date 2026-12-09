@@ -1,4 +1,5 @@
 const UserNotifications = require('../models/notificationModel');
+const { parseLimit, parsePage, safeError } = require('../utils/requestHelpers');
 const User = require('../models/userModel');
 
 // Добавляем отладочную информацию о посте
@@ -28,8 +29,8 @@ const processNotificationPost = (post) => {
 // Get all notifications for the current user (with pagination)
 exports.getNotifications = async (req, res) => {
   const userId = req.user.id;
-  const page = parseInt(req.query.page) || 1;
-  const limit = parseInt(req.query.limit) || 10;
+  const page = parsePage(req.query.page);
+  const limit = parseLimit(req.query.limit, 10);
   const skip = (page - 1) * limit;
 
   try {
@@ -85,7 +86,7 @@ exports.getNotifications = async (req, res) => {
     });
   } catch (error) {
     console.error('Error fetching notifications:', error);
-    res.status(500).json({ message: 'Server error while fetching notifications.', error: error.message });
+    res.status(500).json({ message: 'Server error while fetching notifications.', error: safeError(error) });
   }
 };
 
@@ -107,7 +108,7 @@ exports.markAllNotificationsAsRead = async (req, res) => {
     res.json({ success: true, message: 'All notifications marked as read.' });
   } catch (error) {
     console.error('Error marking notifications as read:', error);
-    res.status(500).json({ message: 'Server error.', error: error.message });
+    res.status(500).json({ message: 'Server error.', error: safeError(error) });
   }
 };
 
@@ -139,7 +140,7 @@ exports.markNotificationAsRead = async (req, res) => {
     if (error.kind === 'ObjectId') {
         return res.status(400).json({ message: 'Invalid notification ID.' });
     }
-    res.status(500).json({ message: 'Server error.', error: error.message });
+    res.status(500).json({ message: 'Server error.', error: safeError(error) });
   }};
 
 // @desc    Delete a specific notification
@@ -192,7 +193,7 @@ exports.deleteNotification = async (req, res) => {
     if (error.kind === 'ObjectId') {
         return res.status(400).json({ message: 'Invalid notification ID.' });
     }
-    res.status(500).json({ message: 'Server error while deleting notification.', error: error.message });
+    res.status(500).json({ message: 'Server error while deleting notification.', error: safeError(error) });
   }
 };
 

@@ -1,4 +1,5 @@
 const Conversation = require('../models/conversationModel');
+const { parseLimit, parsePage, safeError } = require('../utils/requestHelpers');
 const User = require('../models/userModel');
 const mongoose = require('mongoose');
 const { processYouTubeUrl, createMediaResponse, validateMediaFile } = require('../utils/mediaHelper');
@@ -62,7 +63,7 @@ exports.getConversations = async (req, res) => {
 
   } catch (error) {
     console.error('Error fetching conversations:', error);
-    res.status(500).json({ message: 'Server error while fetching conversations.', error: error.message });
+    res.status(500).json({ message: 'Server error while fetching conversations.', error: safeError(error) });
   }
 };
 
@@ -73,8 +74,8 @@ exports.getMessagesForConversation = async (req, res) => {
   try {
     const { conversationId } = req.params;
     const userId = req.user.id;
-    const limit = parseInt(req.query.limit) || 20; // Количество сообщений на запрос
-    const offset = parseInt(req.query.offset) || 0; // Смещение от конца
+    const limit = parseLimit(req.query.limit, 20); // Количество сообщений на запрос
+    const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0); // Смещение от конца
 
     const conversation = await Conversation.findOne({
       _id: conversationId,
@@ -147,7 +148,7 @@ exports.getMessagesForConversation = async (req, res) => {
     if (error.kind === 'ObjectId') {
         return res.status(400).json({ message: 'Invalid conversation ID.' });
     }
-    res.status(500).json({ message: 'Server error while fetching messages.', error: error.message });
+    res.status(500).json({ message: 'Server error while fetching messages.', error: safeError(error) });
   }
 };
 
@@ -243,7 +244,9 @@ exports.sendMessage = async (req, res) => {
           url: req.uploadResult.secure_url,
           filename: req.file.originalname,
           size: req.file.size,
-          mimetype: req.file.mimetype
+          mimetype: req.file.mimetype,
+          // fileId Drive — только из результата серверной загрузки (B-07)
+          fileId: req.uploadResult.public_id || undefined
         };
         newMessage.media = mediaResponse;
         newMessage.image = mediaResponse.url; // Для обратной совместимости
@@ -253,10 +256,8 @@ exports.sendMessage = async (req, res) => {
         session.endSession();
         return res.status(400).json({ message: `Media validation failed: ${error.message}` });
       }
-    } else if (media) {
-      // Медиа передано в JSON (например, для прямых ссылок)
-      newMessage.media = media;
     } else if (youtubeUrl) {
+      // B-07: media из тела запроса игнорируется — url только из серверной загрузки
       // Обработка YouTube ссылки
       try {
         const youtubeData = processYouTubeUrl(youtubeUrl);
@@ -447,7 +448,7 @@ exports.sendMessage = async (req, res) => {
     } finally {
       session.endSession();
     }
-    res.status(500).json({ message: 'Server error while sending message.', error: error.message });
+    res.status(500).json({ message: 'Server error while sending message.', error: safeError(error) });
   }
 };
 
@@ -495,11 +496,14 @@ exports.deleteMessage = async (req, res) => {
       try {
         const googleDrive = require('../config/googleDrive');
         const url = messageToDelete.media.url;
-        
-        if (url.includes('drive.google.com')) {
-          const fileId = url.split('id=')[1] || url.split('/').pop();
-          
-          if (fileId) {
+        // B-07: удаляем только файл, чей fileId сохранён сервером при загрузке
+        // отправителем и совпадает с id в URL; у старых сообщений без fileId файл не трогаем
+        const storedId = messageToDelete.media.fileId;
+
+        if (storedId && url.includes('drive.google.com')) {
+          const fileId = (url.split('id=')[1] || '').split('&')[0];
+
+          if (fileId && fileId === storedId) {
             await googleDrive.deleteFile(fileId);
             console.log(`[DELETE_MESSAGE] ✅ Successfully deleted media file: ${fileId}`);
           }
@@ -540,6 +544,6 @@ exports.deleteMessage = async (req, res) => {
     } finally {
       session.endSession();
     }
-    res.status(500).json({ message: 'Server error while deleting message.', error: error.message });
+    res.status(500).json({ message: 'Server error while deleting message.', error: safeError(error) });
   }
 };

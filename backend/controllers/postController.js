@@ -1,4 +1,5 @@
 const Post = require('../models/postModel');
+const { parseLimit, parsePage, safeError } = require('../utils/requestHelpers');
 const User = require('../models/userModel'); // Needed to add post to user's posts array
 const fs = require('fs'); // For file system operations (deleting images)
 const path = require('path'); // For working with paths
@@ -212,7 +213,7 @@ exports.createPost = async (req, res) => {
     
     res.status(500).json({ 
       message: 'Server error while creating post.', 
-      error: error.message 
+      error: safeError(error) 
     });
   }
 };
@@ -222,8 +223,8 @@ exports.createPost = async (req, res) => {
 // @access  Public (with optional authentication for additional user info)
 exports.getAllPosts = async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1; // Current page, default 1
-    const limit = parseInt(req.query.limit) || 10; // Number of posts per page, default 10
+    const page = parsePage(req.query.page); // Current page, default 1
+    const limit = parseLimit(req.query.limit, 10); // Number of posts per page, default 10
     const skip = (page - 1) * limit; // Number of documents to skip
     const currentUserId = req.user?.id; // ID of the current user
 
@@ -303,7 +304,7 @@ exports.getAllPosts = async (req, res) => {
 
   } catch (error) {
     console.error('Error fetching posts:', error);
-    res.status(500).json({ message: 'Server error while fetching posts.', error: error.message });
+    res.status(500).json({ message: 'Server error while fetching posts.', error: safeError(error) });
   }
 };
 
@@ -386,7 +387,7 @@ exports.getPostById = async (req, res) => {
     if (error.kind === 'ObjectId') {
         return res.status(400).json({ message: 'Invalid Post ID.' });
     }
-    res.status(500).json({ message: 'Server error while fetching post.', error: error.message });
+    res.status(500).json({ message: 'Server error while fetching post.', error: safeError(error) });
   }
 };
 
@@ -440,7 +441,7 @@ exports.updatePost = async (req, res) => {
     if (error.name === 'ValidationError') {
         return res.status(400).json({ message: 'Validation Error: ' + error.message });
     }
-    res.status(500).json({ message: 'Server error while updating post.', error: error.message });
+    res.status(500).json({ message: 'Server error while updating post.', error: safeError(error) });
   }
 };
 
@@ -518,7 +519,7 @@ exports.deletePost = async (req, res) => {
 
   } catch (error) {
     console.error('Error deleting post:', error);
-    res.status(500).json({ message: 'Server error while deleting post', error: error.message });
+    res.status(500).json({ message: 'Server error while deleting post', error: safeError(error) });
   }
 };
 
@@ -528,8 +529,8 @@ exports.deletePost = async (req, res) => {
 exports.getUserPosts = async (req, res) => {
   try {
     const { userId } = req.params;
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
+    const page = parsePage(req.query.page);
+    const limit = parseLimit(req.query.limit, 10);
     const skip = (page - 1) * limit;
 
     // Check if the user exists (optional, but useful)
@@ -602,7 +603,7 @@ exports.getUserPosts = async (req, res) => {
     if (error.kind === 'ObjectId') {
         return res.status(400).json({ message: 'Invalid user or post ID.' });
     }
-    res.status(500).json({ message: 'Server error while fetching user posts.', error: error.message });
+    res.status(500).json({ message: 'Server error while fetching user posts.', error: safeError(error) });
   }
 };
 
@@ -635,7 +636,7 @@ exports.getPostLikes = async (req, res) => {
     if (error.kind === 'ObjectId') {
         return res.status(400).json({ message: 'Invalid Post ID.' });
     }
-    res.status(500).json({ message: 'Server error while fetching likes.', error: error.message });
+    res.status(500).json({ message: 'Server error while fetching likes.', error: safeError(error) });
   }
 };
 
@@ -721,7 +722,7 @@ exports.getVideoUsers = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Server error while fetching video users',
-      error: error.message
+      error: safeError(error)
     });
   }
 };
@@ -732,6 +733,8 @@ exports.getVideoUsers = async (req, res) => {
 exports.getUserVideos = async (req, res) => {
   try {
     const { userId } = req.params;
+    const vPage = parsePage(req.query.page);
+    const vLimit = parseLimit(req.query.limit, 50);
 
     const userVideos = await Post.find({
       author: userId,
@@ -750,7 +753,9 @@ exports.getUserVideos = async (req, res) => {
         options: { sort: { createdAt: 1 } } // Сортируем комментарии по возрастанию (старые сначала)
       })
       .populate('likes', '_id') // Загружаем лайки тоже
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .skip((vPage - 1) * vLimit)
+      .limit(vLimit);
 
     // Добавляем информацию о лайках, комментариях и правильные URL для видео
     const videosWithInfo = userVideos.map(video => {
@@ -827,7 +832,7 @@ exports.testVideoUsers = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Test endpoint error',
-      error: error.message
+      error: safeError(error)
     });
   }
 };
@@ -1078,6 +1083,39 @@ const downloadFile = async (url, filepath) => {
   }
 };
 
+// Реестр файлов Drive, загруженных пользователем, но ещё не привязанных к посту
+// (fileId -> {userId, ts}). Хранится в памяти процесса; после рестарта файл,
+// не попавший в пост, удалить через cancel нельзя (безопаснее, чем без проверки).
+const pendingExternalUploads = new Map();
+const PENDING_TTL_MS = 6 * 60 * 60 * 1000;
+
+const registerPendingUpload = (userId, ids) => {
+  const now = Date.now();
+  for (const [k, v] of pendingExternalUploads) {
+    if (now - v.ts > PENDING_TTL_MS) pendingExternalUploads.delete(k);
+  }
+  (ids || []).filter(Boolean).forEach((id) =>
+    pendingExternalUploads.set(String(id), { userId: String(userId), ts: now })
+  );
+};
+
+// Файл принадлежит пользователю: он в его реестре загрузок или в его посте
+const isFileOwnedByUser = async (fileId, userIdStr) => {
+  const pending = pendingExternalUploads.get(fileId);
+  if (pending && pending.userId === userIdStr) return true;
+  const idRe = new RegExp('[?&/]id=' + fileId + '(?![A-Za-z0-9_-])|/proxy-drive/' + fileId + '(?![A-Za-z0-9_-])');
+  const post = await Post.findOne({
+    author: userIdStr,
+    $or: [
+      { image: idRe },
+      { videoUrl: idRe },
+      { thumbnailUrl: idRe },
+      { 'externalVideoData.googleDriveData.fileId': fileId }
+    ]
+  }).select('_id').lean();
+  return !!post;
+};
+
 // @desc    Скачать и загрузить внешнее видео (TikTok, Instagram, VK)
 // @route   POST /api/posts/external-video/download
 // @access  Private
@@ -1095,6 +1133,7 @@ exports.downloadExternalVideo = async (req, res) => {
 
     if (result.success) {
       console.log(`✅ Video downloaded and uploaded to Google Drive successfully`);
+      registerPendingUpload(req.user && (req.user._id || req.user.id), [result.fileId, result.thumbnailFileId]);
       
       // Очищаем temp после успешной загрузки
       forceCleanupAfterOperation();
@@ -1211,11 +1250,24 @@ exports.cancelExternalVideoUpload = async (req, res) => {
       });
     }
 
-    console.log(`🗑️ Cancelling external video upload, deleting files:`, fileIds);
-    
+    // B-06: удалять можно только свои файлы
+    const uniqueIds = [...new Set(fileIds.filter(Boolean).map(String))];
+    const userIdStr = String(req.user._id || req.user.id);
+    for (const id of uniqueIds) {
+      if (!/^[A-Za-z0-9_-]{5,200}$/.test(id) || !(await isFileOwnedByUser(id, userIdStr))) {
+        return res.status(403).json({
+          success: false,
+          message: 'Not authorized to delete these files'
+        });
+      }
+    }
+
+    console.log(`🗑️ Cancelling external video upload, deleting files:`, uniqueIds);
+
     // Удаляем файлы из Google Drive
-    const deleteResults = await GoogleDriveFileManager.deleteFiles(fileIds.filter(Boolean));
-    
+    const deleteResults = await GoogleDriveFileManager.deleteFiles(uniqueIds);
+    uniqueIds.forEach((id) => pendingExternalUploads.delete(id));
+
     console.log('[CANCEL_UPLOAD] Результаты удаления файлов:', deleteResults);
     
     // Очищаем temp после удаления

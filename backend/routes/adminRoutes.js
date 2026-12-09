@@ -2,6 +2,12 @@ const express = require('express');
 const router = express.Router();
 const { updateInactiveUsers } = require('../utils/userStatusUpdater');
 const User = require('../models/userModel');
+const authMiddleware = require('../middlewares/authMiddleware');
+const adminMiddleware = require('../middlewares/adminMiddleware');
+const { safeError } = require('../utils/requestHelpers');
+
+// Все админ-роуты: токен + роль админа
+router.use(authMiddleware, adminMiddleware);
 
 // @route   POST /api/admin/reset-user-statuses
 // @desc    Reset all users to offline status
@@ -24,7 +30,7 @@ router.post('/reset-user-statuses', async (req, res) => {
     res.status(500).json({ 
       success: false, 
       message: 'Failed to reset user statuses',
-      error: error.message 
+      error: safeError(error) 
     });
   }
 });
@@ -46,7 +52,7 @@ router.post('/update-inactive-users', async (req, res) => {
     res.status(500).json({ 
       success: false, 
       message: 'Failed to update inactive users',
-      error: error.message 
+      error: safeError(error) 
     });
   }
 });
@@ -69,7 +75,7 @@ router.post('/migrate-to-drive', async (req, res) => {
     console.error('❌ Ошибка миграции:', error);
     res.status(500).json({ 
       success: false, 
-      error: error.message 
+      error: safeError(error) 
     });
   }
 });

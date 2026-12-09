@@ -1,4 +1,5 @@
 const Comment = require('../models/commentModel');
+const { parseLimit, parsePage, safeError } = require('../utils/requestHelpers');
 const Post = require('../models/postModel');
 const User = require('../models/userModel');
 const { addNotification } = require('./notificationController');
@@ -76,7 +77,7 @@ exports.addComment = async (req, res) => {
     if (error.name === 'ValidationError') {
         return res.status(400).json({ message: `Validation Error: ${error.message}` });
     }
-    res.status(500).json({ message: 'Server error while adding comment.', error: error.message });
+    res.status(500).json({ message: 'Server error while adding comment.', error: safeError(error) });
   }
 };
 
@@ -147,7 +148,7 @@ exports.addCommentToPost = async (req, res) => {
     if (error.name === 'ValidationError') {
         return res.status(400).json({ message: `Validation Error: ${error.message}` });
     }
-    res.status(500).json({ message: 'Server error while adding comment.', error: error.message });
+    res.status(500).json({ message: 'Server error while adding comment.', error: safeError(error) });
   }
 };
 
@@ -207,7 +208,7 @@ exports.deleteComment = async (req, res) => {
     if (error.kind === 'ObjectId') {
         return res.status(400).json({ message: 'Invalid comment or post ID.' });
     }
-    res.status(500).json({ message: 'Server error while deleting comment.', error: error.message });
+    res.status(500).json({ message: 'Server error while deleting comment.', error: safeError(error) });
   }
 };
 
@@ -217,8 +218,8 @@ exports.deleteComment = async (req, res) => {
 exports.getCommentsForPost = async (req, res) => {
   try {
     const { postId } = req.params;
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 15; // Можно увеличить лимит для комментариев
+    const page = parsePage(req.query.page);
+    const limit = parseLimit(req.query.limit, 15); // Можно увеличить лимит для комментариев
     const skip = (page - 1) * limit;
 
     // Проверка, существует ли пост (опционально, но улучшает ответ)
@@ -249,6 +250,6 @@ exports.getCommentsForPost = async (req, res) => {
     if (error.kind === 'ObjectId') {
         return res.status(400).json({ message: 'Invalid post ID.' });
     }
-    res.status(500).json({ message: 'Server error while fetching comments.', error: error.message });
+    res.status(500).json({ message: 'Server error while fetching comments.', error: safeError(error) });
   }
 }; 

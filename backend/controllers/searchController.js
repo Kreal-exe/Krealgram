@@ -1,4 +1,5 @@
 const User = require('../models/userModel');
+const { parseLimit, parsePage, safeError } = require('../utils/requestHelpers');
 const Post = require('../models/postModel');
 const { escapeRegex } = require('../utils/sanitize');
 const { getMediaUrl, getVideoThumbnailUrl, getReliableThumbnailUrl } = require('../utils/urlUtils');
@@ -24,8 +25,8 @@ exports.searchUsers = async (req, res) => {
     const searchQuery = q.trim();
     const regex = new RegExp(escapeRegex(searchQuery), 'i'); // 'i' для регистронезависимого поиска
 
-    const pageNum = parseInt(page, 10);
-    const limitNum = parseInt(limit, 10);
+    const pageNum = parsePage(page);
+    const limitNum = parseLimit(limit, 10);
     const skip = (pageNum - 1) * limitNum;
 
     // Ищем пользователей, у которых username соответствует regex, и исключаем текущего пользователя
@@ -55,7 +56,7 @@ exports.searchUsers = async (req, res) => {
 
   } catch (error) {
     console.error('Error searching users:', error);
-    res.status(500).json({ message: 'Server error occurred while searching users.', error: error.message });
+    res.status(500).json({ message: 'Server error occurred while searching users.', error: safeError(error) });
   }
 };
 
@@ -79,13 +80,13 @@ exports.searchAll = async (req, res) => {
 
     const usersPromise = User.find({ username: regex })
       .select('username avatar bio followers following')
-      .limit(parseInt(userLimit, 10))
+      .limit(parseLimit(userLimit, 10))
       .lean();
 
     const postsPromise = Post.find({ caption: { $regex: regex } })
       .populate('author', 'username avatar')
       .sort({ createdAt: -1 })
-      .limit(parseInt(postLimit, 10))
+      .limit(parseLimit(postLimit, 10))
       .lean();
 
     const [users, posts] = await Promise.all([usersPromise, postsPromise]);
@@ -151,6 +152,6 @@ exports.searchAll = async (req, res) => {
     });
   } catch (error) {
     console.error('Error performing search:', error);
-    res.status(500).json({ message: 'Server error occurred while searching.', error: error.message });
+    res.status(500).json({ message: 'Server error occurred while searching.', error: safeError(error) });
   }
 };
