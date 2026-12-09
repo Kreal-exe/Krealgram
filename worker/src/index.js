@@ -9,6 +9,22 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Range',
   'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
 };
+// Разрешённые сайты: ALLOWED_ORIGINS="https://krealgram.com,https://www.krealgram.com" (через запятую).
+// Пусто или не задано: проверки нет. Запрос без Origin и Referer пропускается
+// (прямое открытие ролика и <video> без Referer).
+function allowed(req, env) {
+  const list = String(env.ALLOWED_ORIGINS || '').split(',')
+    .map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean);
+  if (!list.length) return true;
+  const raw = req.headers.get('Origin') || req.headers.get('Referer');
+  if (!raw) return true;
+  try {
+    return list.includes(new URL(raw).origin);
+  } catch {
+    return false;
+  }
+}
+
 const ID_RE = /^\/([A-Za-z0-9_-]{20,64})(?:\.([a-z0-9]{2,4}))?$/;
 const MAX_CACHE = 100 * 1024 * 1024; // = лимит загрузки бэкенда
 
@@ -44,6 +60,7 @@ export default {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       return new Response('Method not allowed', { status: 405, headers: CORS });
     }
+    if (!allowed(req, env)) return new Response('Forbidden', { status: 403, headers: CORS });
     const m = new URL(req.url).pathname.match(ID_RE);
     if (!m) return new Response('Not found', { status: 404, headers: CORS });
     const id = m[1];
@@ -62,7 +79,9 @@ export default {
       return new Response(`Source ${up.status}`, { status: up.status, headers: CORS });
     }
 
-    // 3) наполняем кэш целым файлом в фоне (206 в cache.put нельзя)
+    // 3) наполняем кэш целым файлом в фоне (206 в cache.put нельзя); только при CACHE_FULL=1
+    //    (на workers.dev Cache API не сохраняет, фоновая закачка только жжёт квоту Drive)
+    if (env.CACHE_FULL !== '1') return out(up, 'MISS', ext);
     const total = Number((up.headers.get('Content-Range') || '').split('/')[1]
       || up.headers.get('Content-Length'));
     if (total && total <= MAX_CACHE) {

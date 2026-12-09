@@ -56,11 +56,16 @@ const app = express();
 const httpServer = http.createServer(app);
 // Разрешённые origin: localhost только вне production (B-44)
 const isProd = process.env.NODE_ENV === 'production';
+// Дополнительные домены без правки кода: CORS_ORIGINS=https://a.example,https://b.example
+const extraOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
 const prodOrigins = [
   'https://krealgram.vercel.app',
   'https://krealgram.com',
   'https://www.krealgram.com',
-  'https://krealgram-backend.onrender.com'
+  ...extraOrigins
 ];
 const devOrigins = [
   'http://localhost:4000',
@@ -82,7 +87,7 @@ app.set('io', io);
 // Настройки CORS
 const corsOptions = {
   origin: [
-    ...allowedOrigins.filter((o) => !o.includes('vercel.app')), // как было: vercel.app только у сокетов
+    ...allowedOrigins.filter((o) => o !== 'https://krealgram.vercel.app'), // как было: vercel.app только у сокетов
     /\.krealgram\.com$/  // Поддержка поддоменов
   ],
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -91,7 +96,7 @@ const corsOptions = {
   optionsSuccessStatus: 200
 };
 
-// За прокси Render: корректные req.protocol / req.ip (B-21)
+// За прокси хостинга (Railway): корректные req.protocol / req.ip (B-21)
 app.set('trust proxy', 1);
 
 // Базовые заголовки безопасности без внешних пакетов (B-21)

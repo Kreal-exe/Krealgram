@@ -2,15 +2,6 @@
   "version": 2,
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "functions": {
-    "api/**/*.js": {
-      "runtime": "nodejs18.x"
-    }
-  },
-  "env": {
-    "VITE_API_URL": "https://krealgram-backend.onrender.com",
-    "VITE_SOCKET_URL": "wss://krealgram-backend.onrender.com"
-  },
   "routes": [
     {
       "src": "/assets/(.*)",
